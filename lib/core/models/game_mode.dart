@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum GameModeId { classic, demineur, pioche, equipe }
+enum GameModeId { classic, demineur, pioche, equipe, apero }
 
 /// Type de contenu d'une étape de règles (mode Classique uniquement,
 /// qui a besoin de plusieurs présentations différentes selon l'étape :

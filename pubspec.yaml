@@ -43,6 +43,7 @@ dependencies:
   shared_preferences: ^2.3.2
   in_app_review: ^2.0.9
   url_launcher: ^6.3.0
+  in_app_purchase: ^3.2.3   # achat du pack de 1000 points Touchly
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,7 @@ flutter_native_splash:
 flutter:
   assets:
     - lib/assets/images/
+    - lib/assets/images/hands/   # mains élastiques (écran d'accueil)
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
