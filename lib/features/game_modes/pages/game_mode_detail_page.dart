@@ -3,13 +3,23 @@ import 'package:touchly/core/models/game_mode.dart';
 import 'package:touchly/core/widgets/bold_accent_text.dart';
 import 'package:touchly/features/game_modes/data/game_mode_data.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/features/game_modes/data/game_mode_setup_data.dart';
+import 'package:touchly/features/game_modes/widgets/game_mode_setup_visual.dart';
 
 class GameModeDetailPage extends StatelessWidget {
   final GameMode mode;
   const GameModeDetailPage({super.key, required this.mode});
 
+  /// Modes à combiner avec le Mode Équipe.
+  static const _teamCompatible = [GameModeId.classic, GameModeId.pioche, GameModeId.demineur];
+
+  void _openMode(BuildContext context, GameMode other) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => GameModeDetailPage(mode: other)));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final setup = kGameModeSetups[mode.id];
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -32,11 +42,27 @@ class GameModeDetailPage extends StatelessWidget {
                             step: mode.steps[i],
                             index: i + 1,
                             defaultAccent: mode.accent,
+                            // Le schéma illustre directement l'étape "Mise en place".
+                            extra: setup != null && mode.steps[i].title == kClassicSetupStepTitle
+                                ? SetupImage(assetPath: setup.assetPath, heroTag: 'setup_${mode.id.name}')
+                                : null,
                           ),
                         ),
                       )
-                    else
+                    else ...[
+                      if (setup != null) ...[
+                        GameModeSetupCard(
+                          mode: mode,
+                          setup: setup,
+                          compatibleModes: mode.id == GameModeId.equipe
+                              ? [for (final id in _teamCompatible) ...kGameModes.where((m) => m.id == id)]
+                              : const [],
+                          onOpenMode: (m) => _openMode(context, m),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       _SimpleRulesCard(mode: mode),
+                    ],
 
                     const SizedBox(height: 8),
                     _TipsCard(),
@@ -113,7 +139,10 @@ class _StepCard extends StatelessWidget {
   final GameModeStep step;
   final int index;
   final Color defaultAccent;
-  const _StepCard({required this.step, required this.index, required this.defaultAccent});
+
+  /// Contenu ajouté sous l'étape (ex. : schéma de mise en place).
+  final Widget? extra;
+  const _StepCard({required this.step, required this.index, required this.defaultAccent, this.extra});
 
   Color get _accent => step.specialAccent ?? defaultAccent;
 
@@ -158,6 +187,10 @@ class _StepCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _buildBody(),
+          if (extra != null) ...[
+            const SizedBox(height: 8),
+            extra!,
+          ],
         ],
       ),
     );
