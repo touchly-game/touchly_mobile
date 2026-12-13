@@ -84,7 +84,7 @@ final List<GameMode> kGameModes = [
         title: 'Cartes Bombes',
         kind: StepKind.dangerBox,
         paragraph:
-        "Aïe ! Si tu attrapes une bombe, tu **passes le prochain tour** — et elle reste devant toi.",
+        "Aïe ! Si tu attrapes une bombe, elle **reste devant toi** — avec 1 ou 2 bombes, tu continues à jouer normalement.",
         dangerBadge: 'Boom !',
         dangerBold: '3 bombes devant toi = ÉLIMINATION de la partie !',
         specialAccent: TouchlyColors.danger,
@@ -121,8 +121,8 @@ final List<GameMode> kGameModes = [
     tagline: 'Les cartes Chance et Bombe se cachent parmi les réponses',
     emoji: '🕵️',
     icon: Icons.gps_fixed_rounded,
-    accent: TouchlyColors.answerA,
-    accentDeep: const Color(0xFF4338CA),
+    accent: TouchlyColors.cardBlue,
+    accentDeep: const Color(0xFF285A92),
     simpleRules: const [
       '3 cartes réponses **A/B/C** au centre',
       'Mélangez les cartes **Chance** & **Bombe** et disposez-les au hasard, faces cachées',
@@ -137,8 +137,8 @@ final List<GameMode> kGameModes = [
     tagline: 'Le gagnant distribue les cartes — stratégie garantie',
     emoji: '🃏',
     icon: Icons.style_rounded,
-    accent: TouchlyColors.danger,
-    accentDeep: const Color(0xFFB91C1C),
+    accent: TouchlyColors.cardRed,
+    accentDeep: const Color(0xFFB11918),
     simpleRules: const [
       '3 cartes réponses **A/B/C** au centre',
       '2 pioches : les **Chance** sont face cachée & les **Bombe** visibles',
@@ -155,8 +155,8 @@ final List<GameMode> kGameModes = [
     tagline: 'Joue en duo, combine les modes, gagne ensemble',
     emoji: '🤝',
     icon: Icons.groups_2_rounded,
-    accent: TouchlyColors.correct,
-    accentDeep: const Color(0xFF15803D),
+    accent: TouchlyColors.cardGreen,
+    accentDeep: const Color(0xFF3E8E2F),
     simpleRules: const [
       '3 cartes réponses **A/B/C** au centre',
       'Les deux équipiers se placent du même côté',
@@ -174,8 +174,8 @@ final List<GameMode> kGameModes = [
     tagline: 'Chaque manche gagnée = une gorgée à distribuer',
     emoji: '🍻',
     icon: Icons.local_bar_rounded,
-    accent: TouchlyColors.amber,
-    accentDeep: const Color(0xFFB45309),
+    accent: TouchlyColors.questionBlue,
+    accentDeep: const Color(0xFF2F69AA),
     simpleRules: const [
       'Se joue comme le **Mode Classique** (cartes A/B/C, Bombes, Chance)',
       'À chaque manche, le **gagnant distribue une gorgée** au joueur de son choix',

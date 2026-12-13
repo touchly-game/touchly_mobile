@@ -3,49 +3,74 @@ import 'package:flutter/services.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
 import 'dart:io' show Platform;
+import 'package:touchly/core/config/app_links.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens Touchly
 // ─────────────────────────────────────────────
-const _yellow      = Color(0xFFFFD700);
+const _yellow      = Color(0xFFFBD31F);
 const _navy        = Color(0xFF0A1A4E);
 const _textPrimary = Color(0xFFFFFFFF);
 const _textSub     = Color(0xFFB3C8F0);
 
 // ─────────────────────────────────────────────
 //  ReviewRequestService
-//  Règles d'affichage :
-//  • 1 fois par session (flag statique)
-//  • jamais si opt-out ("Ne plus afficher")
-//  • jamais si un avis a déjà été laissé
+//  Conforme App Store (règle 5.6.1) et Google Play :
+//  • la note sur le store passe UNIQUEMENT par la fenêtre native du système ;
+//  • demandée après de vraies parties terminées, jamais au lancement ;
+//  • jamais filtrée par une note préalable (pas de « 4-5★ → store »).
+//  La fenêtre maison (étoiles + message) reste disponible depuis les
+//  réglages, comme simple retour à l'équipe Touchly.
 // ─────────────────────────────────────────────
 class ReviewRequestService {
   ReviewRequestService._();
 
-  static const _kOptOutKey    = 'review_popup_opt_out';
-  static const _kReviewedKey  = 'review_popup_reviewed';
+  static const _kGamesKey   = 'review_completed_games';
+  static const _kLastAskKey = 'review_last_ask_ms';
+  static const _minGames    = 3;
+  static const _minDaysBetweenAsks = 120;
 
-  static bool _shownThisSession = false;
+  /// À appeler à la fin d'une partie jouée jusqu'au bout.
+  static Future<void> onGameCompleted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final games = (prefs.getInt(_kGamesKey) ?? 0) + 1;
+      await prefs.setInt(_kGamesKey, games);
+      if (games < _minGames) return;
 
-  static void resetSession() => _shownThisSession = false;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final last = prefs.getInt(_kLastAskKey);
+      if (last != null && now - last < const Duration(days: _minDaysBetweenAsks).inMilliseconds) return;
 
-  static Future<void> maybeShow(
-      BuildContext context, {
-        Duration delay = const Duration(seconds: 2),
-      }) async {
-    if (_shownThisSession) return;
+      final review = InAppReview.instance;
+      if (!await review.isAvailable()) return;
+      await prefs.setInt(_kLastAskKey, now);
+      await review.requestReview(); // le système décide s'il l'affiche
+    } catch (e) {
+      debugPrint('Demande d\'avis : $e');
+    }
+  }
 
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_kOptOutKey) ?? false) return;
-    if (prefs.getBool(_kReviewedKey) ?? false) return; // déjà noté → on ne redemande pas
+  /// « Noter l'application » (réglages) : ouvre la fiche du store.
+  static Future<void> openStorePage() async {
+    final review = InAppReview.instance;
+    try {
+      if (Platform.isIOS && AppLinks.appStoreId.isEmpty) {
+        if (await review.isAvailable()) await review.requestReview();
+        return;
+      }
+      await review.openStoreListing(appStoreId: AppLinks.appStoreId.isEmpty ? null : AppLinks.appStoreId);
+    } catch (e) {
+      debugPrint('Fiche du store : $e');
+    }
+  }
 
-    await Future.delayed(delay);
-    if (!context.mounted || _shownThisSession) return;
-
-    _shownThisSession = true;
-
-    showGeneralDialog(
+  /// Retour privé à l'équipe (étoiles + message), ouvert depuis les réglages.
+  static Future<void> showFeedback(BuildContext context) {
+    return showGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Fermer',
@@ -66,16 +91,6 @@ class ReviewRequestService {
         );
       },
     );
-  }
-
-  static Future<void> optOut() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kOptOutKey, true);
-  }
-
-  static Future<void> markReviewed() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kReviewedKey, true);
   }
 
   /// Enregistre l'avis dans Supabase (table app_reviews).
@@ -145,35 +160,10 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
   void _onStarTap(int index) {
     HapticFeedback.lightImpact();
     setState(() => _rating = index + 1);
-
+    // Quelle que soit la note, on passe au message (aucun tri des avis).
     Future.delayed(const Duration(milliseconds: 450), () {
-      if (!mounted) return;
-      if (_rating >= 4) {
-        _goToStore();
-      } else {
-        setState(() => _step = _Step.feedback);
-      }
+      if (mounted) setState(() => _step = _Step.feedback);
     });
-  }
-
-  Future<void> _goToStore() async {
-    // Enregistre l'avis positif chez toi AVANT la redirection
-    await ReviewRequestService.saveReview(
-      rating: _rating == 0 ? 5 : _rating,
-      sentToStore: true,
-    );
-    await ReviewRequestService.markReviewed();
-
-    if (mounted) Navigator.of(context).pop();
-
-    final inAppReview = InAppReview.instance;
-    if (await inAppReview.isAvailable()) {
-      await inAppReview.requestReview();
-    } else {
-      await inAppReview.openStoreListing(
-        appStoreId: 'TON_APP_STORE_ID', // ← à remplacer (iOS)
-      );
-    }
   }
 
   Future<void> _sendFeedback() async {
@@ -185,7 +175,6 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
           : _feedbackCtrl.text.trim(),
       sentToStore: false,
     );
-    await ReviewRequestService.markReviewed();
     if (mounted) setState(() { _sending = false; _step = _Step.thanks; });
     // Fermeture auto après le remerciement
     Future.delayed(const Duration(milliseconds: 1600), () {
@@ -195,16 +184,13 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
 
   void _later() => Navigator.of(context).pop();
 
-  Future<void> _never() async {
-    await ReviewRequestService.optOut();
-    if (mounted) Navigator.of(context).pop();
-  }
-
   // ── Build ─────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
         padding: EdgeInsets.only(
           left: 28, right: 28,
           // Remonte le dialog quand le clavier s'ouvre (étape feedback)
@@ -249,6 +235,7 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -279,16 +266,17 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
         ),
         const SizedBox(height: 16),
         const Text(
-          'Tu t’amuses bien ?',
+          'Ton avis sur Touchly',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: TextStyle(fontFamily: TouchlyFonts.card, 
             color: _textPrimary, fontSize: 19,
             fontWeight: FontWeight.w900, letterSpacing: -0.4,
+          shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
           ),
         ),
         const SizedBox(height: 7),
         const Text(
-          'Ton avis nous aide énormément à faire\ngrandir Touchly. Ça prend 30 secondes !',
+          'Ta note et ton message arrivent directement\nà l\'équipe Touchly. Merci !',
           textAlign: TextAlign.center,
           style: TextStyle(color: _textSub, fontSize: 13, height: 1.45),
         ),
@@ -325,19 +313,6 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
         ),
         const SizedBox(height: 22),
         _SecondaryButton(label: 'Plus tard', onTap: _later),
-        const SizedBox(height: 12),
-        GestureDetector(
-          onTap: _never,
-          child: Text(
-            'Ne plus afficher',
-            style: TextStyle(
-              color: _textSub.withOpacity(0.55),
-              fontSize: 12, fontWeight: FontWeight.w600,
-              decoration: TextDecoration.underline,
-              decorationColor: _textSub.withOpacity(0.35),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -356,9 +331,10 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
         const Text(
           'Merci pour ta franchise !',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: TextStyle(fontFamily: TouchlyFonts.card, 
             color: _textPrimary, fontSize: 18,
             fontWeight: FontWeight.w900, letterSpacing: -0.3,
+          shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
           ),
         ),
         const SizedBox(height: 6),
@@ -370,9 +346,10 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
         const SizedBox(height: 16),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
+            color: TouchlyColors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withOpacity(0.12), width: 1),
+            border: Border.all(color: Colors.white.withOpacity(0.28), width: 2),
+            boxShadow: const [BoxShadow(color: Color(0x8C000000), offset: Offset(0, 4))],
           ),
           child: TextField(
             controller: _feedbackCtrl,
@@ -398,7 +375,7 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
             width: double.infinity, height: 50,
             decoration: BoxDecoration(
               gradient:
-              const LinearGradient(colors: [_yellow, Color(0xFFFFB300)]),
+              const LinearGradient(colors: [_yellow, Color(0xFFE2B60E)]),
               borderRadius: BorderRadius.circular(14),
               boxShadow: [
                 BoxShadow(
@@ -440,9 +417,10 @@ class _ReviewRequestDialogState extends State<ReviewRequestDialog>
           SizedBox(height: 12),
           Text(
             'Merci beaucoup !',
-            style: TextStyle(
+            style: TextStyle(fontFamily: TouchlyFonts.card, 
               color: _textPrimary, fontSize: 18,
               fontWeight: FontWeight.w900,
+            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
             ),
           ),
           SizedBox(height: 5),

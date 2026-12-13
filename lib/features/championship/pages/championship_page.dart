@@ -1,13 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
 import 'package:touchly/features/championship/championship_rules.dart';
 import 'package:touchly/features/championship/data/championship_repository.dart';
+import 'package:touchly/features/championship/data/team_photo_picker.dart';
 import 'package:touchly/features/championship/models/championship.dart';
 import 'package:touchly/features/championship/pages/championship_create_page.dart';
 import 'package:touchly/features/championship/pages/championship_launch_page.dart';
+import 'package:touchly/features/championship/widgets/championship_team_sheets.dart';
 import 'package:touchly/features/championship/widgets/championship_widgets.dart';
+import 'package:touchly/features/economy/economy_rules.dart';
+import 'package:touchly/features/store/pages/theme_store_page.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Écran principal d'un championnat : identité, classement, progression,
 /// dernière manche, historique et "CONTINUER LE CHAMPIONNAT".
@@ -22,7 +28,7 @@ class ChampionshipPage extends StatefulWidget {
   State<ChampionshipPage> createState() => _ChampionshipPageState();
 }
 
-enum _MenuAction { edit, finish, delete }
+enum _MenuAction { addPlayer, photo, edit, finish, delete }
 
 class _ChampionshipPageState extends State<ChampionshipPage> {
   final _repo = ChampionshipRepository.instance;
@@ -32,12 +38,16 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
   bool _error = false;
   int _pending = 0;
 
+  // Photo d'équipe en cours d'envoi (aperçu local immédiat).
+  Uint8List? _uploadingPhoto;
+  bool _photoBusy = false;
+
   @override
   void initState() {
     super.initState();
     _c = widget.initial;
     _loading = _c == null;
-    _load();
+    _load().then((_) => _recoverLostPhoto());
   }
 
   Future<void> _load() async {
@@ -71,6 +81,10 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
     final c = _c;
     if (c == null) return;
     switch (action) {
+      case _MenuAction.addPlayer:
+        await _addPlayer(c);
+      case _MenuAction.photo:
+        await _editPhoto(c);
       case _MenuAction.edit:
         final changed = await Navigator.push<bool>(
             context, MaterialPageRoute(builder: (_) => ChampionshipCreatePage(editing: c)));
@@ -115,13 +129,98 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
     );
     if (!ok) return;
     try {
-      await _repo.delete(c.id);
+      await _repo.delete(c.id, photoPath: c.photoPath);
       if (!mounted) return;
       showTouchlySnack(context, 'Championnat supprimé.');
       Navigator.pop(context, true);
     } on ChampionshipException catch (e) {
       if (mounted) showTouchlySnack(context, e.message, error: true);
     }
+  }
+
+  // ── Ajouter un joueur ──────────────────────────────────────
+
+  Future<void> _addPlayer(Championship c) async {
+    if (!c.isActive) return;
+    final added = await showAddPlayerSheet(context, c, onBuyPoints: _openStore);
+    if (added == null || !mounted) return;
+    showTouchlySnack(context, '🎉 $added rejoint le championnat ! Il démarre à 0 point.');
+    _load();
+  }
+
+  Future<void> _openStore() =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const ThemeStorePage()));
+
+  // ── Photo d'équipe ─────────────────────────────────────────
+
+  Future<void> _editPhoto(Championship c) async {
+    if (_photoBusy) return;
+    final action = await showTeamPhotoMenu(context, c);
+    if (action == null || !mounted) return;
+    if (action == TeamPhotoAction.remove) {
+      final ok = await _confirm(
+        title: 'Supprimer la photo d\'équipe ?',
+        body: 'Le blason ${c.emoji} reprendra sa place. La photo sera supprimée définitivement.',
+        confirmLabel: 'Supprimer',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+      setState(() => _photoBusy = true);
+      try {
+        await _repo.removePhoto(c);
+        if (mounted) showTouchlySnack(context, 'Photo supprimée.');
+        await _load();
+      } on ChampionshipException catch (e) {
+        if (mounted) showTouchlySnack(context, e.message, error: true);
+      } finally {
+        if (mounted) setState(() => _photoBusy = false);
+      }
+      return;
+    }
+    final picked = await TeamPhotoPicker.pick(context, teamPhotoSourceOf(action)!);
+    if (picked == null || !mounted) return;
+    await _savePhoto(c, picked);
+  }
+
+  Future<void> _savePhoto(Championship c, PickedTeamPhoto picked) async {
+    setState(() {
+      _photoBusy = true;
+      _uploadingPhoto = picked.bytes;
+    });
+    try {
+      await _repo.uploadPhoto(c, picked.bytes, contentType: picked.contentType);
+      await _load();
+      if (mounted) {
+        HapticFeedback.mediumImpact();
+        showTouchlySnack(context, '📸 Photo d\'équipe enregistrée !');
+      }
+    } on ChampionshipException catch (e) {
+      if (mounted) showTouchlySnack(context, e.message, error: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _photoBusy = false;
+          _uploadingPhoto = null;
+        });
+      }
+    }
+  }
+
+  /// Android : si le système a fermé l'appli pendant la prise de vue,
+  /// on propose de reprendre la photo au retour.
+  Future<void> _recoverLostPhoto() async {
+    final c = _c;
+    if (c == null || !c.isActive || !mounted) return;
+    final picked = await TeamPhotoPicker.recoverLost(context);
+    if (picked == null || !mounted) return;
+    final ok = await _confirm(
+      title: 'Utiliser cette photo ?',
+      body: 'Une photo prise juste avant la fermeture de l\'appli a été retrouvée. '
+          'L\'utiliser comme photo d\'équipe de « ${c.name} » ?',
+      confirmLabel: 'Utiliser',
+      destructive: false,
+    );
+    if (ok && mounted) await _savePhoto(c, picked);
   }
 
   Future<bool> _confirm({
@@ -133,9 +232,7 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
     final res = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: TouchlyColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(title, style: const TextStyle(color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+        title: Text(title, style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         content: Text(body, style: const TextStyle(color: TouchlyColors.textSub, height: 1.45)),
         actions: [
           TextButton(
@@ -161,7 +258,9 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
       backgroundColor: TouchlyColors.bgDeep,
       body: TouchlyBackground(
         child: SafeArea(
-          child: Column(children: [
+          child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: Column(children: [
             ChampionshipTopBar(
               title: 'Championnat',
               actions: [
@@ -173,6 +272,15 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
                     onSelected: _onMenu,
                     itemBuilder: (_) => [
                       if (c.isActive) ...[
+                        PopupMenuItem(
+                          value: _MenuAction.addPlayer,
+                          enabled: c.players.length < ChampionshipRules.maxPlayers,
+                          child: const _MenuRow(Icons.person_add_alt_1_rounded, 'Ajouter un joueur'),
+                        ),
+                        PopupMenuItem(
+                          value: _MenuAction.photo,
+                          child: _MenuRow(Icons.photo_camera_rounded, c.hasPhoto ? 'Photo d\'équipe' : 'Ajouter une photo d\'équipe'),
+                        ),
                         const PopupMenuItem(value: _MenuAction.edit, child: _MenuRow(Icons.edit_rounded, 'Modifier le nom et l\'équipe')),
                         const PopupMenuItem(value: _MenuAction.finish, child: _MenuRow(Icons.flag_rounded, 'Terminer le championnat')),
                       ],
@@ -190,6 +298,7 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
                 child: _ContinueButton(championship: c, onTap: _continue),
               ),
           ]),
+              ),
         ),
       ),
     );
@@ -225,7 +334,15 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
               padding: const EdgeInsets.only(bottom: 12),
               child: _PendingBanner(count: _pending, onRetry: _load),
             ),
-          FadeSlideIn(child: _Hero(championship: c, justCreated: widget.justCreated)),
+          FadeSlideIn(
+            child: _Hero(
+              championship: c,
+              justCreated: widget.justCreated,
+              uploadingPhoto: _uploadingPhoto,
+              photoBusy: _photoBusy,
+              onPhoto: c.isActive ? () => _editPhoto(c) : null,
+            ),
+          ),
           const SizedBox(height: 14),
           if (c.isFinished && c.leader != null) ...[
             _ChampionBanner(standing: c.leader!),
@@ -235,6 +352,11 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
           const SizedBox(height: 26),
           SectionHeader(title: 'Classement général', count: c.players.length),
           const SizedBox(height: 14),
+          if (c.isActive && c.players.length < ChampionshipRules.maxPlayers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _AddPlayerButton(onTap: () => _addPlayer(c)),
+            ),
           if (c.roundsPlayed == 0)
             GlassCard(
               child: Column(children: [
@@ -290,6 +412,35 @@ class _ChampionshipPageState extends State<ChampionshipPage> {
   }
 }
 
+class _AddPlayerButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _AddPlayerButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: TouchlyColors.ink.withOpacity(0.25),
+            border: Border.all(color: TouchlyColors.yellow.withOpacity(0.9), width: 2.5),
+          ),
+          child: Row(children: [
+            const Icon(Icons.person_add_alt_1_rounded, color: TouchlyColors.yellow, size: 20),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text('Ajouter un joueur',
+                  style: TextStyle(color: TouchlyColors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
+            ),
+            const Icon(Icons.bolt_rounded, color: TouchlyColors.yellow, size: 16),
+            Text('${EconomyRules.championshipPlayerCost}',
+                style: const TextStyle(color: TouchlyColors.yellow, fontSize: 14, fontWeight: FontWeight.w900)),
+          ]),
+        ),
+      );
+}
+
 class _MenuRow extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -307,7 +458,16 @@ class _MenuRow extends StatelessWidget {
 class _Hero extends StatelessWidget {
   final Championship championship;
   final bool justCreated;
-  const _Hero({required this.championship, required this.justCreated});
+  final Uint8List? uploadingPhoto;
+  final bool photoBusy;
+  final VoidCallback? onPhoto;
+  const _Hero({
+    required this.championship,
+    required this.justCreated,
+    this.uploadingPhoto,
+    this.photoBusy = false,
+    this.onPhoto,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -317,12 +477,52 @@ class _Hero extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: ChampionshipStyle.cardGradient(c.colorIndex),
-        border: Border.all(color: ChampionshipStyle.accent(c.colorIndex).withOpacity(0.6)),
-        boxShadow: [BoxShadow(color: ChampionshipStyle.accent(c.colorIndex).withOpacity(0.25), blurRadius: 30)],
+        border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: Color.lerp(ChampionshipStyle.accent(c.colorIndex), TouchlyColors.ink, 0.5)!,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(children: [
         Row(children: [
-          ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: 70),
+          Pressable(
+            onTap: onPhoto,
+            child: Stack(clipBehavior: Clip.none, children: [
+              TeamPhoto(championship: c, size: 70, previewBytes: uploadingPhoto),
+              if (photoBusy)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(70 * 0.32),
+                    ),
+                    child: const Center(
+                      child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(color: TouchlyColors.yellow, strokeWidth: 2.4)),
+                    ),
+                  ),
+                )
+              else if (onPhoto != null)
+                Positioned(
+                  right: -6,
+                  bottom: -6,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: TouchlyColors.yellow,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: TouchlyColors.ink, width: 2),
+                    ),
+                    child: Icon(c.hasPhoto ? Icons.edit_rounded : Icons.photo_camera_rounded,
+                        size: 13, color: TouchlyColors.ink),
+                  ),
+                ),
+            ]),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -339,8 +539,8 @@ class _Hero extends StatelessWidget {
               ]),
               const SizedBox(height: 4),
               Text('${c.name.toUpperCase()} ${c.emoji}',
-                  style: const TextStyle(
-                      color: TouchlyColors.white, fontSize: 19, fontWeight: FontWeight.w900, height: 1.15)),
+                  style: const TextStyle(fontFamily: TouchlyFonts.card, 
+                      color: TouchlyColors.white, fontSize: 19, fontWeight: FontWeight.w900, height: 1.15, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
               const SizedBox(height: 4),
               Text(
                 justCreated ? '✨ Créé à l\'instant' : 'Créé le ${formatChampionshipDate(c.createdAt)}',
@@ -357,7 +557,7 @@ class _Hero extends StatelessWidget {
             child: Column(children: [
               c.isFinished
                   ? Text(ChampionshipRules.formatMultiplier(c.currentMultiplierTenths),
-                      style: const TextStyle(color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900))
+                      style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))]))
                   : MultiplierChip(tenths: c.nextMultiplierTenths, highlight: true, large: true),
               const SizedBox(height: 4),
               Text(c.isFinished ? 'dernier multiplicateur' : 'prochaine manche',
@@ -382,7 +582,7 @@ class _Stat extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(value,
-                style: const TextStyle(color: TouchlyColors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 22, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
           ),
           const SizedBox(height: 2),
           Text(label,
@@ -409,7 +609,7 @@ class _ChampionBanner extends StatelessWidget {
               const Text('CHAMPION DU CHAMPIONNAT',
                   style: TextStyle(color: TouchlyColors.yellow, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
               Text('${standing.player.name} · ${ChampionshipRules.formatPoints(standing.points)} pts',
-                  style: const TextStyle(color: TouchlyColors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                  style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 17, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
             ]),
           ),
         ]),
@@ -515,18 +715,14 @@ class _ContinueButton extends StatelessWidget {
       child: Container(
         height: 66,
         width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(colors: [TouchlyColors.yellow, TouchlyColors.yellowDeep]),
-          boxShadow: [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.5), blurRadius: 26, offset: const Offset(0, 10))],
-        ),
+        decoration: touchlySticker(color: TouchlyColors.yellow, radius: 33, depth: 5),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text(first ? 'LANCER LA PREMIÈRE MANCHE' : 'CONTINUER LE CHAMPIONNAT',
-              style: const TextStyle(
-                  color: TouchlyColors.navy, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 0.8)),
+              style: const TextStyle(fontFamily: TouchlyFonts.display,
+                  color: TouchlyColors.ink, fontSize: 19, letterSpacing: 0.6)),
           const SizedBox(height: 2),
           Text('Manche ${c.nextRoundNumber} · ${ChampionshipRules.formatMultiplier(c.nextMultiplierTenths)}',
-              style: TextStyle(color: TouchlyColors.navy.withOpacity(0.75), fontSize: 12, fontWeight: FontWeight.w800)),
+              style: TextStyle(color: TouchlyColors.ink.withOpacity(0.75), fontSize: 12.5, fontWeight: FontWeight.w700)),
         ]),
       ),
     );

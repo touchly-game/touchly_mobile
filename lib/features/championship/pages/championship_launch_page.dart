@@ -8,8 +8,10 @@ import 'package:touchly/features/championship/data/championship_launcher.dart';
 import 'package:touchly/features/championship/data/championship_repository.dart';
 import 'package:touchly/features/championship/models/championship.dart';
 import 'package:touchly/features/championship/widgets/championship_widgets.dart';
+import 'package:touchly/features/economy/adult_content_gate.dart';
 import 'package:touchly/features/economy/data/economy_repository.dart';
 import 'package:touchly/features/economy/models/theme_progress.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Reprise d'un championnat : on confirme qui est là ce soir, on choisit
 /// le jeu (un thème ou Touchly Mix), puis on lance la manche suivante.
@@ -133,7 +135,9 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
       backgroundColor: TouchlyColors.bgDeep,
       body: TouchlyBackground(
         child: SafeArea(
-          child: Column(children: [
+          child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: Column(children: [
             ChampionshipTopBar(title: c?.name ?? 'Championnat'),
             Expanded(child: _body(c)),
             if (c != null && c.isActive)
@@ -147,6 +151,7 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
                 ),
               ),
           ]),
+              ),
         ),
       ),
     );
@@ -188,17 +193,23 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(26),
               gradient: ChampionshipStyle.cardGradient(c.colorIndex),
-              border: Border.all(color: ChampionshipStyle.accent(c.colorIndex).withOpacity(0.6)),
+              border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: Color.lerp(ChampionshipStyle.accent(c.colorIndex), TouchlyColors.ink, 0.5)!,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: Row(children: [
-              ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: 58),
+              TeamPhoto(championship: c, size: 58),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('PROCHAINE MANCHE',
                       style: TextStyle(color: TouchlyColors.yellow, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
                   Text('Manche ${c.nextRoundNumber}',
-                      style: const TextStyle(color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+                      style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                   Text(
                     c.roundsPlayed == 0
                         ? 'Le multiplicateur grimpe de 0.1 à chaque manche validée.'
@@ -218,13 +229,17 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
         Row(children: [
           const Expanded(
             child: Text('Qui est là ce soir ?',
-                style: TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
           ),
           Text('${_present.length}/${c.players.length} présents',
               style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w800)),
         ]),
         const SizedBox(height: 4),
         const Text('Même équipe que d\'habitude ? Touchez un joueur absent : il garde ses points, sans en gagner ce soir.',
+            style: TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, height: 1.35)),
+        const SizedBox(height: 4),
+        const Text('🔃 Installez-vous dans l\'ordre de cette liste, dans le sens des aiguilles d\'une montre : '
+            'les cartes Chance transmettent les bombes à gauche ou à droite.',
             style: TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, height: 1.35)),
         const SizedBox(height: 12),
         for (final p in c.players)
@@ -249,7 +264,7 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
 
         // ── À quoi jouez-vous ?
         const Text('À quoi jouez-vous ?',
-            style: TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+            style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         const SizedBox(height: 12),
         if (!hasThemes)
           const GlassCard(
@@ -264,7 +279,8 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
               height: 46,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                gradient: LinearGradient(colors: [TouchlyColors.violet, TouchlyColors.violet.withOpacity(0.5)]),
+                color: TouchlyColors.cardBlue,
+                border: Border.all(color: TouchlyColors.ink, width: 2),
               ),
               child: const Center(child: Text('🔀', style: TextStyle(fontSize: 22))),
             ),
@@ -279,12 +295,13 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
               leading: ThemeThumb(theme: t, size: 46, radius: 14, dimmed: _available(t) == 0),
               title: t.name,
               subtitle: _available(t) > 0 ? '${_available(t)} questions disponibles' : 'Aucune question disponible',
-              onTap: () {
+              onTap: () async {
                 if (_available(t) == 0) {
                   showTouchlySnack(context, 'Ce thème n\'a plus de question disponible.', error: true);
                   return;
                 }
-                setState(() => _choice = t.id);
+                if (t.isAdult && !await AdultContentGate.ensure(context, theme: t)) return;
+                if (mounted) setState(() => _choice = t.id);
               },
             ),
         ],
@@ -308,10 +325,11 @@ class _PresenceTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: Colors.white.withOpacity(present ? 0.07 : 0.025),
-          border: Border.all(color: present ? TouchlyColors.success.withOpacity(0.45) : Colors.white.withOpacity(0.08)),
+        decoration: touchlySticker(
+          color: present ? Colors.white : Colors.white.withOpacity(0.55),
+          radius: 18,
+          borderWidth: present ? 2.5 : 2,
+          depth: present ? 3.5 : 1.5,
         ),
         child: Row(children: [
           ChampionshipAvatar(name: player.name, position: player.position, size: 36, dimmed: !present),
@@ -322,8 +340,9 @@ class _PresenceTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: present ? TouchlyColors.white : TouchlyColors.textSub,
-                      fontSize: 15,
+                      fontFamily: TouchlyFonts.card,
+                      color: present ? TouchlyColors.ink : TouchlyColors.ink.withOpacity(0.5),
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                       decoration: present ? null : TextDecoration.lineThrough)),
               Text(
@@ -333,7 +352,7 @@ class _PresenceTile extends StatelessWidget {
                         : '${standing!.rank == 1 ? '👑 ' : ''}${standing!.rank}${standing!.rank == 1 ? 'er' : 'e'} · '
                             '${ChampionshipRules.formatPoints(standing!.points)} pts')
                     : 'Absent ce soir',
-                style: const TextStyle(color: TouchlyColors.textSub, fontSize: 11.5, fontWeight: FontWeight.w600),
+                style: TextStyle(color: TouchlyColors.ink.withOpacity(0.6), fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ]),
           ),
@@ -342,8 +361,8 @@ class _PresenceTile extends StatelessWidget {
             child: Icon(
               present ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
               key: ValueKey(present),
-              color: present ? TouchlyColors.success : TouchlyColors.textSub.withOpacity(0.5),
-              size: 26,
+              color: present ? TouchlyColors.cardGreen : TouchlyColors.ink.withOpacity(0.35),
+              size: 28,
             ),
           ),
         ]),
@@ -383,13 +402,11 @@ class _GameOption extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: selected ? TouchlyColors.yellow.withOpacity(0.12) : Colors.white.withOpacity(0.05),
-              border: Border.all(
-                color: selected ? TouchlyColors.yellow : Colors.white.withOpacity(0.08),
-                width: selected ? 2 : 1,
-              ),
+            decoration: touchlySticker(
+              color: selected ? TouchlyColors.yellow : Colors.white,
+              radius: 18,
+              borderWidth: selected ? 3 : 2.5,
+              depth: selected ? 1.5 : 3.5,
             ),
             child: Row(children: [
               leading,
@@ -399,11 +416,12 @@ class _GameOption extends StatelessWidget {
                   Text(title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: TouchlyColors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
+                      style: const TextStyle(
+                          fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 15.5, fontWeight: FontWeight.w800)),
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: TouchlyColors.textSub, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                      style: TextStyle(color: TouchlyColors.ink.withOpacity(0.65), fontSize: 12, fontWeight: FontWeight.w600)),
                 ]),
               ),
               AnimatedScale(
@@ -413,8 +431,8 @@ class _GameOption extends StatelessWidget {
                 child: Container(
                   width: 24,
                   height: 24,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.yellow),
-                  child: const Icon(Icons.check_rounded, size: 16, color: TouchlyColors.navy),
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.ink),
+                  child: const Icon(Icons.check_rounded, size: 16, color: TouchlyColors.yellow),
                 ),
               ),
             ]),
@@ -437,19 +455,19 @@ class _AperoSwitch extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-        decoration: BoxDecoration(
-          color: value ? TouchlyColors.amber.withOpacity(0.16) : Colors.white.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: value ? TouchlyColors.amber.withOpacity(0.6) : Colors.white.withOpacity(0.10)),
+        decoration: touchlySticker(
+          color: value ? TouchlyColors.yellow : Colors.white,
+          radius: 18,
+          depth: value ? 2 : 3.5,
         ),
         child: Row(children: [
           const Text('🍻', style: TextStyle(fontSize: 20)),
           const SizedBox(width: 10),
           const Expanded(
             child: Text('Mode Apéro ce soir',
-                style: TextStyle(color: TouchlyColors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-          Switch(value: value, onChanged: onChanged, activeColor: TouchlyColors.amber),
+          Switch(value: value, onChanged: onChanged, activeColor: TouchlyColors.yellow, activeTrackColor: TouchlyColors.ink),
         ]),
       ),
     );

@@ -5,8 +5,14 @@ import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 
 import 'package:touchly/features/game/models/game_player.dart';
+import 'package:touchly/features/game/models/game_table.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 /// Ouvre le popup bloquant de fin de manche.
+///
+/// Les règles (bombes, cartes Chance, voisins) sont appliquées par
+/// [GameTable] : cet écran ne propose que les choix réellement possibles.
 ///
 /// ⚠️ Un joueur ne peut recevoir qu'UNE SEULE carte par manche
 /// (bonne réponse OU bombe OU chance) — conforme aux règles physiques
@@ -29,8 +35,6 @@ Future<RoundOutcome?> showEndOfRoundSheet(
   );
 }
 
-enum _BombResolution { keep, cancel, redirect }
-
 /// Catégorie de carte attribuée à un joueur pour la manche en cours.
 /// Sert uniquement à calculer les exclusions croisées entre grilles.
 enum _CardCategory { correct, bomb, chance }
@@ -46,20 +50,18 @@ class _EndOfRoundSheet extends StatefulWidget {
 
 class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
   String? _correctPlayerId;
-  final Set<String> _bombIds = {};
+  final Set<String> _bombIds = {}; // ordre de saisie conservé
   final Set<String> _chanceIds = {};
-  final Map<String, _BombResolution> _resolutions = {};
-  final Map<String, String> _redirectTargets = {};
 
-  /// Ids des joueurs exclus pour cette manche (touche avant le GO).
-  Set<String> get _excludedIds => widget.controller.excludedThisRoundIds;
+  /// Carte Chance jouée par chaque joueur qui a attrapé une bombe
+  /// (absent = il garde la bombe).
+  final Map<String, ChanceUse> _chanceUses = {};
 
-  /// Joueurs sélectionnables = joueurs habituels MOINS les exclus
-  /// de la manche. Ils ne peuvent ni marquer, ni recevoir de bombe,
-  /// ni recevoir de chance.
-  List<GamePlayer> get _selectable => widget.controller.selectablePlayers
-      .where((p) => !_excludedIds.contains(p.id))
-      .toList();
+  GameSessionController get _c => widget.controller;
+
+  /// Joueurs pouvant attraper une carte : ni éliminés, ni exclus de la
+  /// manche (touche avant le GO). Avec 1 ou 2 bombes, on joue normalement.
+  List<GamePlayer> get _selectable => _c.selectablePlayers;
 
   /// Catégorie actuellement attribuée à chaque joueur (une seule
   /// carte par joueur et par manche).
@@ -71,120 +73,103 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
     return map;
   }
 
+  /// Bombe transmise : toujours au voisin encore en jeu de ce côté,
+  /// même s'il a déjà attrapé une carte ce tour-ci.
+  PassOption _passOption(String holderId, TableSide side) => _c.passOption(holderId, side);
+
+  /// Après chaque changement : on oublie la carte Chance d'un joueur qui
+  /// n'a plus de bombe dans cette manche.
+  void _sanitize() {
+    for (final id in [..._chanceUses.keys]) {
+      final holder = _c.playerById(id);
+      if (!_bombIds.contains(id) || holder == null || holder.chances <= 0) _chanceUses.remove(id);
+    }
+  }
+
   /// Retire un joueur de toutes les catégories AUTRES que celle
   /// passée en paramètre — garantit l'exclusivité "1 carte/joueur".
   void _clearOtherCategories(String id, _CardCategory keep) {
-    if (keep != _CardCategory.correct && _correctPlayerId == id) {
-      _correctPlayerId = null;
-    }
-    if (keep != _CardCategory.bomb && _bombIds.contains(id)) {
+    if (keep != _CardCategory.correct && _correctPlayerId == id) _correctPlayerId = null;
+    if (keep != _CardCategory.bomb) {
       _bombIds.remove(id);
-      _resolutions.remove(id);
-      _redirectTargets.remove(id);
+      _chanceUses.remove(id);
     }
-    if (keep != _CardCategory.chance && _chanceIds.contains(id)) {
-      _chanceIds.remove(id);
-    }
+    if (keep != _CardCategory.chance) _chanceIds.remove(id);
   }
 
-  void _toggleCorrect(String id) {
+  void _update(VoidCallback change) {
     HapticFeedback.selectionClick();
     setState(() {
-      if (_correctPlayerId == id) {
-        _correctPlayerId = null;
-      } else {
-        _clearOtherCategories(id, _CardCategory.correct);
-        _correctPlayerId = id;
-      }
+      change();
+      _sanitize();
     });
   }
 
-  void _toggleBomb(String id) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (_bombIds.contains(id)) {
-        _bombIds.remove(id);
-        _resolutions.remove(id);
-        _redirectTargets.remove(id);
-      } else {
-        _clearOtherCategories(id, _CardCategory.bomb);
-        _bombIds.add(id);
-        _resolutions[id] = _BombResolution.keep;
-      }
-    });
-  }
+  void _toggleCorrect(String id) => _update(() {
+        if (_correctPlayerId == id) {
+          _correctPlayerId = null;
+        } else {
+          _clearOtherCategories(id, _CardCategory.correct);
+          _correctPlayerId = id;
+        }
+      });
 
-  void _toggleChance(String id) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (_chanceIds.contains(id)) {
-        _chanceIds.remove(id);
-      } else {
-        _clearOtherCategories(id, _CardCategory.chance);
-        _chanceIds.add(id);
-      }
-    });
-  }
+  void _toggleBomb(String id) => _update(() {
+        if (!_bombIds.remove(id)) {
+          _clearOtherCategories(id, _CardCategory.bomb);
+          _bombIds.add(id);
+        } else {
+          _chanceUses.remove(id);
+        }
+      });
 
-  /// Liste finale des joueurs qui reçoivent réellement une bombe,
-  /// une fois les annulations/redirections prises en compte.
-  List<String> get _finalBombIds {
-    final result = <String>[];
-    for (final id in _bombIds) {
-      final res = _resolutions[id] ?? _BombResolution.keep;
-      if (res == _BombResolution.cancel) continue;
-      if (res == _BombResolution.redirect) {
-        final target = _redirectTargets[id];
-        if (target != null) result.add(target);
-        continue;
-      }
-      result.add(id);
-    }
-    return result;
-  }
+  void _toggleChance(String id) => _update(() {
+        if (!_chanceIds.remove(id)) {
+          _clearOtherCategories(id, _CardCategory.chance);
+          _chanceIds.add(id);
+        }
+      });
 
-  List<GamePlayer> get _upcomingSkippers {
-    final skipping = <GamePlayer>[];
-    for (final id in _finalBombIds) {
-      final p = widget.controller.players.firstWhere((p) => p.id == id);
-      if (p.bombs + 1 < 3) skipping.add(p);
-    }
-    return skipping;
-  }
+  void _setChanceUse(String holderId, ChanceUse? use) => _update(() {
+        if (use == null) {
+          _chanceUses.remove(holderId);
+        } else {
+          _chanceUses[holderId] = use;
+        }
+      });
 
-  bool get _canConfirm {
-    final missingRedirectTarget = _bombIds.any((id) =>
-    _resolutions[id] == _BombResolution.redirect &&
-        _redirectTargets[id] == null);
-    return !missingRedirectTarget;
+  RoundOutcome get _outcome => RoundOutcome(
+        correctPlayerId: _correctPlayerId,
+        bombs: [for (final id in _bombIds) BombCatch(id, chance: _chanceUses[id])],
+        chanceCatcherIds: _chanceIds.toList(),
+      );
+
+  /// Joueurs qui seront éliminés à la validation (3e bombe).
+  List<GamePlayer> get _upcomingEliminations {
+    final after = GameTable.applyRound(_c.players, _outcome, excludedIds: _c.excludedThisRoundIds);
+    return [
+      for (final p in after)
+        if (p.isEliminated && !(_c.playerById(p.id)?.isEliminated ?? true)) p,
+    ];
   }
 
   void _confirm() {
-    if (!_canConfirm) return;
     HapticFeedback.mediumImpact();
-    Navigator.pop(
-      context,
-      RoundOutcome(
-        correctPlayerId: _correctPlayerId,
-        finalBombPlayerIds: _finalBombIds,
-      ),
-    );
+    Navigator.pop(context, _outcome);
   }
 
   @override
   Widget build(BuildContext context) {
-    final excludedPlayers = widget.controller.excludedThisRound;
+    final excludedPlayers = _c.excludedThisRound;
     final assignments = _assignments;
+    final eliminations = _upcomingEliminations;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.88,
       minChildSize: 0.6,
       maxChildSize: 0.95,
       builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF0D1F52),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+        decoration: touchlySheetDecoration(),
         child: Column(
           children: [
             const SizedBox(height: 10),
@@ -192,7 +177,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
               width: 44,
               height: 5,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withOpacity(0.38),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -203,8 +188,8 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                   Text(widget.roundLabel != null ? '🔁' : '🎯', style: const TextStyle(fontSize: 22)),
                   const SizedBox(width: 8),
                   Text(widget.roundLabel ?? 'Fin de la manche',
-                      style: const TextStyle(
-                          color: TouchlyColors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+                      style: const TextStyle(fontFamily: TouchlyFonts.card, 
+                          color: TouchlyColors.white, fontSize: 19, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                 ],
               ),
             ),
@@ -233,7 +218,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                   const _SectionLabel(emoji: '✅', label: 'Qui a la bonne réponse ?'),
                   const SizedBox(height: 10),
                   _PlayerChipGrid(
-                    allPlayers: widget.controller.players,
+                    allPlayers: _c.players,
                     players: _selectable,
                     selected: {if (_correctPlayerId != null) _correctPlayerId!},
                     disabledIds: assignments.entries
@@ -247,7 +232,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                   const _SectionLabel(emoji: '💣', label: 'Qui a chopé une Bombe ?'),
                   const SizedBox(height: 10),
                   _PlayerChipGrid(
-                    allPlayers: widget.controller.players,
+                    allPlayers: _c.players,
                     players: _selectable,
                     selected: _bombIds,
                     disabledIds: assignments.entries
@@ -257,27 +242,24 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                     accent: TouchlyColors.danger,
                     onTap: _toggleBomb,
                   ),
-                  if (_bombIds.isNotEmpty)
-                    ..._bombIds.map((id) => _BombResolutionRow(
-                      player: widget.controller.players.firstWhere((p) => p.id == id),
-                      resolution: _resolutions[id] ?? _BombResolution.keep,
-                      redirectTarget: _redirectTargets[id],
-                      chanceAvailable: _chanceIds.isNotEmpty,
-                      // Une redirection donne la bombe à un autre joueur : on
-                      // exclut donc aussi les joueurs déjà assignés ailleurs.
-                      candidates: _selectable
-                          .where((p) => p.id != id && !assignments.containsKey(p.id))
-                          .toList(),
-                      onResolutionChanged: (res) =>
-                          setState(() => _resolutions[id] = res),
-                      onTargetChanged: (targetId) =>
-                          setState(() => _redirectTargets[id] = targetId),
-                    )),
+                  for (final id in _bombIds)
+                    _BombResolutionRow(
+                      player: _c.playerById(id)!,
+                      use: _chanceUses[id],
+                      left: _passOption(id, TableSide.left),
+                      right: _passOption(id, TableSide.right),
+                      onChanged: (use) => _setChanceUse(id, use),
+                    ),
                   const SizedBox(height: 22),
                   const _SectionLabel(emoji: '🍀', label: 'Qui a chopé une Chance ?'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Elle se garde devant soi et se joue plus tard, contre une bombe.',
+                    style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 11.5),
+                  ),
                   const SizedBox(height: 10),
                   _PlayerChipGrid(
-                    allPlayers: widget.controller.players,
+                    allPlayers: _c.players,
                     players: _selectable,
                     selected: _chanceIds,
                     disabledIds: assignments.entries
@@ -287,9 +269,9 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                     accent: TouchlyColors.answerB,
                     onTap: _toggleChance,
                   ),
-                  if (_upcomingSkippers.isNotEmpty) ...[
+                  if (eliminations.isNotEmpty) ...[
                     const SizedBox(height: 22),
-                    _SkipReminderCard(players: _upcomingSkippers),
+                    _EliminationReminderCard(players: eliminations),
                   ],
                   const SizedBox(height: 12),
                 ],
@@ -297,40 +279,10 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              child: GestureDetector(
-                onTap: _canConfirm ? _confirm : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: double.infinity,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    gradient: _canConfirm
-                        ? const LinearGradient(
-                        colors: [TouchlyColors.yellow, TouchlyColors.yellowDeep])
-                        : null,
-                    color: _canConfirm ? null : Colors.white.withOpacity(0.06),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: _canConfirm
-                        ? [
-                      BoxShadow(
-                          color: TouchlyColors.yellow.withOpacity(0.35),
-                          blurRadius: 22,
-                          offset: const Offset(0, 6)),
-                    ]
-                        : null,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '✅  Confirmer et continuer',
-                      style: TextStyle(
-                          color: _canConfirm
-                              ? TouchlyColors.navy
-                              : TouchlyColors.textSub.withOpacity(0.5),
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                ),
+              child: StickerButton(
+                label: 'Confirmer et continuer',
+                icon: Icons.check_rounded,
+                onTap: _confirm,
               ),
             ),
           ],
@@ -350,11 +302,7 @@ class _ExcludedReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: TouchlyColors.warn.withOpacity(0.1),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: TouchlyColors.warn.withOpacity(0.3)),
-    ),
+    decoration: touchlySticker(color: Colors.white, radius: 18, depth: 4),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Text('🖐️', style: TextStyle(fontSize: 15)),
@@ -365,9 +313,10 @@ class _ExcludedReminderCard extends StatelessWidget {
                 ? 'Exclus de cette manche (touche avant le GO)'
                 : 'Exclu de cette manche (touche avant le GO)',
             style: const TextStyle(
-                color: TouchlyColors.warn,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w900),
+                fontFamily: TouchlyFonts.card,
+                color: TouchlyColors.brandRed,
+                fontSize: 14,
+                fontWeight: FontWeight.w800),
           ),
         ),
       ]),
@@ -375,8 +324,8 @@ class _ExcludedReminderCard extends StatelessWidget {
       Text(
         '${players.map((p) => p.name).join(', ')} — pas de point, pas de bombe, pas de chance sur cette question. Retour au jeu dès la prochaine.',
         style: TextStyle(
-            color: TouchlyColors.textSub.withOpacity(0.9),
-            fontSize: 12,
+            color: TouchlyColors.ink.withOpacity(0.75),
+            fontSize: 12.5,
             height: 1.4),
       ),
     ]),
@@ -389,11 +338,17 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-    Text(emoji, style: const TextStyle(fontSize: 15)),
+    Text(emoji, style: const TextStyle(fontSize: 17)),
     const SizedBox(width: 8),
-    Text(label,
-        style: const TextStyle(
-            color: TouchlyColors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+    Flexible(
+      child: Text(label,
+          style: const TextStyle(
+              fontFamily: TouchlyFonts.card,
+              color: TouchlyColors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
+    ),
   ]);
 }
 
@@ -442,13 +397,11 @@ class _PlayerChipGrid extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: isSelected ? accent.withOpacity(0.22) : Colors.white.withOpacity(0.06),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected ? accent.withOpacity(0.7) : Colors.white.withOpacity(0.1),
-                  width: isSelected ? 1.5 : 1,
-                ),
+              decoration: touchlySticker(
+                color: isSelected ? accent : Colors.white,
+                radius: 16,
+                borderWidth: isSelected ? 3 : 2,
+                depth: isSelected ? 1.5 : 3.5,
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(
@@ -456,24 +409,36 @@ class _PlayerChipGrid extends StatelessWidget {
                   height: 22,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isSelected ? accent : color.withOpacity(0.35),
+                    color: isSelected ? Colors.white : color,
+                    border: Border.all(color: TouchlyColors.ink, width: 1.5),
                   ),
                   child: Center(
                     child: isSelected
-                        ? const Icon(Icons.check_rounded, size: 14, color: TouchlyColors.navy)
+                        ? Icon(Icons.check_rounded, size: 15, color: accent)
                         : isDisabled
-                        ? Icon(Icons.lock_rounded, size: 12, color: color.withOpacity(0.8))
+                        ? const Icon(Icons.lock_rounded, size: 12, color: Colors.white)
                         : Text(p.name.isNotEmpty ? p.name[0].toUpperCase() : '?',
                         style: TextStyle(
-                            color: color, fontSize: 11, fontWeight: FontWeight.w900)),
+                            fontFamily: TouchlyFonts.display,
+                            color: TouchlyColors.onColor(color), fontSize: 12)),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(p.name,
                     style: TextStyle(
-                        color: isSelected ? TouchlyColors.white : TouchlyColors.textSub,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700)),
+                        fontFamily: TouchlyFonts.card,
+                        color: isSelected ? TouchlyColors.onColor(accent) : TouchlyColors.ink,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800)),
+                // Bombes et cartes Chance déjà devant le joueur
+                if (p.bombs > 0 || p.chances > 0) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '${p.bombs > 0 ? '💣${p.bombs}' : ''}${p.bombs > 0 && p.chances > 0 ? ' ' : ''}'
+                    '${p.chances > 0 ? '🍀${p.chances}' : ''}',
+                    style: const TextStyle(fontSize: 10.5),
+                  ),
+                ],
               ]),
             ),
           ),
@@ -485,73 +450,85 @@ class _PlayerChipGrid extends StatelessWidget {
 
 class _BombResolutionRow extends StatelessWidget {
   final GamePlayer player;
-  final _BombResolution resolution;
-  final String? redirectTarget;
-  final bool chanceAvailable;
-  final List<GamePlayer> candidates;
-  final ValueChanged<_BombResolution> onResolutionChanged;
-  final ValueChanged<String> onTargetChanged;
+  final ChanceUse? use;
+  final PassOption left;
+  final PassOption right;
+  final ValueChanged<ChanceUse?> onChanged;
 
   const _BombResolutionRow({
     required this.player,
-    required this.resolution,
-    required this.redirectTarget,
-    required this.chanceAvailable,
-    required this.candidates,
-    required this.onResolutionChanged,
-    required this.onTargetChanged,
+    required this.use,
+    required this.left,
+    required this.right,
+    required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasChance = player.chances > 0;
+    final bombsAfter = use == null ? player.bombs + 1 : player.bombs;
+    // Plus que deux joueurs en jeu : le voisin de gauche est aussi celui de droite.
+    final sameNeighbor = left.target != null && left.target?.id == right.target?.id;
+
+    Widget passPill(PassOption opt, ChanceUse value, String arrow, String where) {
+      if (!opt.isAvailable) return const SizedBox.shrink();
+      final name = opt.target!.name;
+      return _ResPill(
+        label: '$arrow Transmettre à $name ($where)',
+        selected: use == value,
+        onTap: () => onChanged(value),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: TouchlyColors.danger.withOpacity(0.06),
+        color: Color.lerp(TouchlyColors.surface, TouchlyColors.danger, 0.3),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: TouchlyColors.danger.withOpacity(0.2)),
+        border: Border.all(color: TouchlyColors.danger, width: 2),
+        boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.danger, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('💣 ${player.name}',
-            style: const TextStyle(
-                color: TouchlyColors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _ResPill(
-              label: 'Garder',
-              selected: resolution == _BombResolution.keep,
-              onTap: () => onResolutionChanged(_BombResolution.keep)),
-          if (chanceAvailable) ...[
-            _ResPill(
-                label: '🍀 Annuler',
-                selected: resolution == _BombResolution.cancel,
-                onTap: () => onResolutionChanged(_BombResolution.cancel)),
-            _ResPill(
-                label: '🍀 Rediriger',
-                selected: resolution == _BombResolution.redirect,
-                onTap: () => onResolutionChanged(_BombResolution.redirect)),
-          ],
+        Row(children: [
+          Expanded(
+            child: Text('💣 ${player.name}',
+                style: const TextStyle(color: TouchlyColors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+          ),
+          Text(
+            bombsAfter >= 3 ? '💀 3e bombe' : '$bombsAfter/3 bombe${bombsAfter > 1 ? 's' : ''}',
+            style: TextStyle(
+                color: bombsAfter >= 3 ? TouchlyColors.danger : TouchlyColors.textSub,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800),
+          ),
         ]),
-        if (resolution == _BombResolution.redirect) ...[
-          const SizedBox(height: 10),
-          if (candidates.isEmpty)
-            Text(
-              'Aucun joueur disponible pour la redirection (tous déjà assignés).',
-              style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.7), fontSize: 11.5),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: candidates
-                  .map((c) => _ResPill(
-                label: c.name,
-                selected: redirectTarget == c.id,
-                onTap: () => onTargetChanged(c.id),
-              ))
-                  .toList(),
+        const SizedBox(height: 6),
+        if (!hasChance)
+          Text(
+            'Pas de carte Chance en réserve : ${player.name} garde la bombe.',
+            style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 11.5),
+          )
+        else ...[
+          Text(
+            '🍀 ${player.name} a ${player.chances} carte${player.chances > 1 ? 's' : ''} Chance. En jouer une ?',
+            style: const TextStyle(color: TouchlyColors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _ResPill(label: 'Garder la bombe', selected: use == null, onTap: () => onChanged(null)),
+            _ResPill(
+              label: '🛡️ Désamorcer',
+              selected: use == ChanceUse.defuse,
+              onTap: () => onChanged(ChanceUse.defuse),
             ),
+            if (sameNeighbor)
+              passPill(right, ChanceUse.passRight, '↔️', 'seul voisin')
+            else ...[
+              passPill(right, ChanceUse.passRight, '➡️', 'à ma droite'),
+              passPill(left, ChanceUse.passLeft, '⬅️', 'à ma gauche'),
+            ],
+          ]),
         ],
       ]),
     );
@@ -586,47 +563,33 @@ class _ResPill extends StatelessWidget {
   );
 }
 
-class _SkipReminderCard extends StatelessWidget {
+class _EliminationReminderCard extends StatelessWidget {
   final List<GamePlayer> players;
-  const _SkipReminderCard({required this.players});
+  const _EliminationReminderCard({required this.players});
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      gradient: LinearGradient(colors: [
-        TouchlyColors.warn.withOpacity(0.16),
-        TouchlyColors.warn.withOpacity(0.06),
-      ]),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color.lerp(TouchlyColors.surface, TouchlyColors.danger, 0.35)!, TouchlyColors.surface],
+      ),
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: TouchlyColors.warn.withOpacity(0.3)),
+      border: Border.all(color: TouchlyColors.danger, width: 2),
+      boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.danger, TouchlyColors.ink, 0.5)!, offset: const Offset(0, 4))],
     ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Row(children: [
-        Text('⏸️', style: TextStyle(fontSize: 16)),
-        SizedBox(width: 8),
-        Text('Ne joueront pas au prochain tour',
-            style: TextStyle(
-                color: TouchlyColors.warn, fontSize: 12.5, fontWeight: FontWeight.w900)),
-      ]),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: players
-            .map((p) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(p.name,
-              style: const TextStyle(
-                  color: TouchlyColors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700)),
-        ))
-            .toList(),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('💀', style: TextStyle(fontSize: 18)),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          '${players.map((p) => p.name).join(', ')} '
+          '${players.length > 1 ? 'seront éliminés' : 'sera éliminé'} (3e bombe). '
+          'Avec 1 ou 2 bombes, on continue à jouer normalement.',
+          style: const TextStyle(color: TouchlyColors.white, fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w700),
+        ),
       ),
     ]),
   );

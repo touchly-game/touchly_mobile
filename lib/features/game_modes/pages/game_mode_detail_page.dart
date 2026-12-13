@@ -5,6 +5,8 @@ import 'package:touchly/features/game_modes/data/game_mode_data.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/features/game_modes/data/game_mode_setup_data.dart';
 import 'package:touchly/features/game_modes/widgets/game_mode_setup_visual.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 class GameModeDetailPage extends StatelessWidget {
   final GameMode mode;
@@ -26,7 +28,9 @@ class GameModeDetailPage extends StatelessWidget {
         height: double.infinity,
         decoration: const BoxDecoration(gradient: TouchlyColors.backgroundGradient),
         child: SafeArea(
-          child: Column(
+          child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: Column(
             children: [
               _DetailHeader(mode: mode),
               Expanded(
@@ -73,6 +77,7 @@ class GameModeDetailPage extends StatelessWidget {
               ),
             ],
           ),
+              ),
         ),
       ),
     );
@@ -93,11 +98,7 @@ class _DetailHeader extends StatelessWidget {
           color: Colors.transparent,
           child: Row(
             children: [
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: TouchlyColors.white, size: 18),
-              ),
+              const Padding(padding: EdgeInsets.only(left: 8, right: 12), child: TouchlyBackButton()),
               Container(
                 width: 44, height: 44,
                 decoration: BoxDecoration(
@@ -113,10 +114,10 @@ class _DetailHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(mode.name,
-                        style: const TextStyle(
+                        style: const TextStyle(fontFamily: TouchlyFonts.card, 
                             color: TouchlyColors.white,
                             fontSize: 18,
-                            fontWeight: FontWeight.w900)),
+                            fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                     Text(mode.tagline,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -167,12 +168,13 @@ class _StepCard extends StatelessWidget {
                 width: 40, height: 40,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _accent.withOpacity(0.18),
-                  border: Border.all(color: _accent.withOpacity(0.5), width: 1.5),
+                  color: _accent,
+                  border: Border.all(color: TouchlyColors.ink, width: 2),
+                  boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
                 ),
                 child: Center(
                   child: Text('$index',
-                      style: TextStyle(color: _accent, fontSize: 15, fontWeight: FontWeight.w900)),
+                      style: TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.onColor(_accent), fontSize: 18)),
                 ),
               ),
               const SizedBox(width: 12),
@@ -181,7 +183,9 @@ class _StepCard extends StatelessWidget {
               Expanded(
                 child: Text(step.title,
                     style: const TextStyle(
-                        color: TouchlyColors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                        fontFamily: TouchlyFonts.card,
+                        color: TouchlyColors.white, fontSize: 17, fontWeight: FontWeight.w800,
+                        shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
               ),
             ],
           ),
@@ -207,14 +211,15 @@ class _StepCard extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.05),
+                  color: TouchlyColors.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                  border: Border.all(color: Colors.white.withOpacity(0.28), width: 2),
+                  boxShadow: const [BoxShadow(color: Color(0x8C000000), offset: Offset(0, 4))],
                 ),
                 child: Column(
                   children: [
                     Text(parts[0],
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: TouchlyFonts.card, 
                             color: _accent, fontSize: 20, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 3),
                     Text(parts[1].toUpperCase(),
@@ -290,9 +295,10 @@ class _StepCard extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: _accent.withOpacity(0.08),
+                color: Color.lerp(TouchlyColors.surface, _accent, 0.3),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _accent.withOpacity(0.2)),
+                border: Border.all(color: _accent, width: 2),
+                boxShadow: [BoxShadow(color: Color.lerp(_accent, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
               ),
               child: Row(
                 children: [
@@ -334,9 +340,9 @@ class _StepCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: TouchlyColors.navy.withOpacity(0.5),
+                color: TouchlyColors.ink.withOpacity(0.55),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _accent.withOpacity(0.5), width: 1.5),
+                border: Border.all(color: _accent, width: 2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,13 +350,10 @@ class _StepCard extends StatelessWidget {
                   if (step.dangerBadge != null)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _accent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                      decoration: touchlySticker(color: _accent, radius: 8, borderWidth: 2, depth: 2),
                       child: Text(step.dangerBadge!,
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                          style: TextStyle(
+                              fontFamily: TouchlyFonts.display, color: TouchlyColors.onColor(_accent), fontSize: 12.5)),
                     ),
                   const SizedBox(height: 8),
                   BoldAccentText(
@@ -381,12 +384,13 @@ class _SimpleRulesCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [mode.accent.withOpacity(0.16), mode.accentDeep.withOpacity(0.06)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(TouchlyColors.surface, mode.accent, 0.35)!, TouchlyColors.surface],
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: mode.accent.withOpacity(0.35), width: 1),
+        border: Border.all(color: mode.accent, width: 2),
+        boxShadow: [BoxShadow(color: Color.lerp(mode.accent, TouchlyColors.ink, 0.5)!, offset: const Offset(0, 4))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -438,12 +442,14 @@ class _TipsCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          TouchlyColors.yellow.withOpacity(0.16),
-          TouchlyColors.yellow.withOpacity(0.05),
-        ]),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(TouchlyColors.surface, TouchlyColors.yellow, 0.35)!, TouchlyColors.surface],
+        ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: TouchlyColors.yellow.withOpacity(0.3)),
+        border: Border.all(color: TouchlyColors.yellow, width: 2),
+        boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.yellow, TouchlyColors.ink, 0.5)!, offset: const Offset(0, 4))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

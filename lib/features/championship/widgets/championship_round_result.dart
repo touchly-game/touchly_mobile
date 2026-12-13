@@ -9,6 +9,7 @@ import 'package:touchly/features/championship/models/championship.dart';
 import 'package:touchly/features/championship/pages/championship_page.dart';
 import 'package:touchly/features/championship/widgets/championship_widgets.dart';
 import 'package:touchly/features/game/models/game_end_info.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Bloc de fin de partie : valide la manche du championnat (une seule
 /// fois), puis met en scène le multiplicateur et la progression.
@@ -173,7 +174,7 @@ class _Validated extends StatelessWidget {
         curve: Curves.elasticOut,
         builder: (context, v, child) => Transform.scale(scale: v, child: child),
         child: Text('MANCHE ${round.roundNumber} VALIDÉE ✓',
-            style: const TextStyle(color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+            style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 0.6, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
       ),
       const SizedBox(height: 12),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -190,7 +191,7 @@ class _Validated extends StatelessWidget {
             duration: const Duration(milliseconds: 1300),
             curve: Curves.easeOutCubic,
             builder: (context, v, _) => Text('= ${ChampionshipRules.formatPoints(v)}',
-                style: const TextStyle(color: TouchlyColors.yellow, fontSize: 22, fontWeight: FontWeight.w900)),
+                style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.yellow, fontSize: 22, fontWeight: FontWeight.w900)),
           ),
         ),
       ]),

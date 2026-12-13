@@ -2,16 +2,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 import 'package:touchly/features/onboarding/widgets/theme_illustrations.dart';
 
-const _textPrimary = Color(0xFFFFFFFF);
 const _textSub = Color(0xFFB3C8F0);
 
-/// Carrousel infini de thèmes :
-/// - carte active au centre, voisines visibles avec effet de profondeur 3D ;
-/// - swipe, tap sur une carte voisine, ou tap sur les miniatures préc./suiv. ;
-/// - indicateur de position circulaire + indice "fais glisser".
+/// Carrousel infini de thèmes, façon « éventail de cartes » :
+/// - carte active au centre, plus petite qu'avant pour laisser voir
+///   les thèmes précédent et suivant, inclinés sur les côtés ;
+/// - swipe, tap sur une carte voisine ou sur les flèches ;
+/// - indicateur de position + indice « fais glisser ».
 ///
 /// Le widget ne connaît que des [ThemeVisual] : la page reste maîtresse
 /// des données et de la logique de lancement ([onStart] renvoie l'index réel).
@@ -69,7 +70,8 @@ class _InfiniteThemeCarouselState extends State<InfiniteThemeCarousel>
 
     if (_ctrl == null) {
       final w = mq.size.width;
-      final fraction = w >= 600 ? 0.52 : (w < 360 ? 0.84 : 0.78);
+      // Carte plus étroite : les voisines dépassent nettement des deux côtés.
+      final fraction = w >= 600 ? 0.46 : (w < 360 ? 0.72 : 0.66);
       _ctrl = PageController(initialPage: _page, viewportFraction: fraction);
       if (!_reduceMotion && _n > 1) _peekHint();
     }
@@ -85,24 +87,21 @@ class _InfiniteThemeCarouselState extends State<InfiniteThemeCarousel>
   /// Petit "aperçu" automatique : la carte glisse légèrement puis revient,
   /// pour montrer qu'on peut swiper. Annulé si l'utilisateur a déjà touché.
   Future<void> _peekHint() async {
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
     final c = _ctrl;
     if (!mounted || _interacted || c == null || !c.hasClients) return;
     final start = c.offset;
-    final dx = c.position.viewportDimension * 0.07;
-    await c.animateTo(start + dx,
-        duration: const Duration(milliseconds: 380), curve: Curves.easeOut);
+    final dx = c.position.viewportDimension * 0.08;
+    await c.animateTo(start + dx, duration: const Duration(milliseconds: 380), curve: Curves.easeOut);
     if (!mounted || _interacted || !c.hasClients) return;
-    await c.animateTo(start,
-        duration: const Duration(milliseconds: 650), curve: Curves.elasticOut);
+    await c.animateTo(start, duration: const Duration(milliseconds: 700), curve: Curves.elasticOut);
   }
 
   void _goToPage(int page) {
     final c = _ctrl;
     if (c == null || !c.hasClients) return;
     _markInteracted();
-    c.animateToPage(page,
-        duration: const Duration(milliseconds: 460), curve: Curves.easeOutCubic);
+    c.animateToPage(page, duration: const Duration(milliseconds: 460), curve: Curves.easeOutCubic);
   }
 
   void _markInteracted() {
@@ -119,9 +118,7 @@ class _InfiniteThemeCarouselState extends State<InfiniteThemeCarousel>
   Widget build(BuildContext context) {
     final ctrl = _ctrl!;
     if (_n == 0) return const SizedBox.shrink();
-
-    final prev = widget.visuals[_real(_page - 1)];
-    final next = widget.visuals[_real(_page + 1)];
+    final current = widget.visuals[_current];
 
     return Column(
       children: [
@@ -143,59 +140,62 @@ class _InfiniteThemeCarouselState extends State<InfiniteThemeCarousel>
               itemBuilder: (context, i) {
                 final real = _real(i);
                 final isActive = i == _page;
-                return _DepthTransform(
-                  controller: ctrl,
-                  index: i,
-                  fallbackPage: _page,
-                  child: RepaintBoundary(
-                    child: ThemeCard(
-                      visual: widget.visuals[real],
-                      isActive: isActive,
-                      float: _float,
-                      animate: !_reduceMotion,
-                      onTap: () => _goToPage(i),
-                      onStart: () => widget.onStart(real),
+                return LayoutBuilder(builder: (context, c) {
+                  // Format carte à jouer : jamais plus haute que 1,5 × sa largeur.
+                  final h = math.min(c.maxHeight, c.maxWidth * 1.5);
+                  return Center(
+                    child: SizedBox(
+                      height: h,
+                      child: _FanTransform(
+                        controller: ctrl,
+                        index: i,
+                        fallbackPage: _page,
+                        child: RepaintBoundary(
+                          child: ThemeCard(
+                            visual: widget.visuals[real],
+                            isActive: isActive,
+                            float: _float,
+                            animate: !_reduceMotion,
+                            onTap: () => _goToPage(i),
+                            onStart: () => widget.onStart(real),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                );
+                  );
+                });
               },
             ),
           ),
         ),
 
         if (_n > 1) ...[
-          const SizedBox(height: 10),
-          // ── Miniatures préc. / suiv. + position ──
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _NavThumb(
-                    visual: prev,
-                    isNext: false,
-                    onTap: () => _goToPage(_page - 1),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _LoopDots(controller: ctrl, count: _n, fallbackPage: _page),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _NavThumb(
-                    visual: next,
-                    isNext: true,
-                    onTap: () => _goToPage(_page + 1),
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          // ── Flèches + position ──────────────
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _ArrowButton(
+                icon: Icons.chevron_left_rounded,
+                label: 'Thème précédent : ${widget.visuals[_real(_page - 1)].title}',
+                onTap: () => _goToPage(_page - 1),
+              ),
+              const SizedBox(width: 14),
+              _LoopDots(controller: ctrl, visuals: widget.visuals, fallbackPage: _page),
+              const SizedBox(width: 14),
+              _ArrowButton(
+                icon: Icons.chevron_right_rounded,
+                label: 'Thème suivant : ${widget.visuals[_real(_page + 1)].title}',
+                onTap: () => _goToPage(_page + 1),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           // ── Indice de swipe (disparaît après la 1re interaction) ──
           AnimatedOpacity(
             duration: const Duration(milliseconds: 400),
             opacity: _interacted ? 0 : 1,
-            child: _SwipeHint(float: _float, animate: !_reduceMotion),
+            child: _SwipeHint(float: _float, animate: !_reduceMotion, color: current.accent),
           ),
         ],
       ],
@@ -204,16 +204,17 @@ class _InfiniteThemeCarouselState extends State<InfiniteThemeCarousel>
 }
 
 // ─────────────────────────────────────────────
-//  Effet de profondeur (échelle, opacité, rotation 3D)
+//  Effet « éventail » : les voisines rapetissent,
+//  s'inclinent et se rapprochent du centre
 // ─────────────────────────────────────────────
 
-class _DepthTransform extends StatelessWidget {
+class _FanTransform extends StatelessWidget {
   final PageController controller;
   final int index;
   final int fallbackPage;
   final Widget child;
 
-  const _DepthTransform({
+  const _FanTransform({
     required this.controller,
     required this.index,
     required this.fallbackPage,
@@ -231,24 +232,22 @@ class _DepthTransform extends StatelessWidget {
           page = controller.page ?? page;
         }
         final delta = (index - page).clamp(-1.5, 1.5);
-        final d = delta.abs().clamp(0.0, 1.0);
+        final side = delta.clamp(-1.0, 1.0);
+        final d = side.abs();
 
-        final scale = 1 - 0.13 * d;
-        final opacity = 1 - 0.5 * d;
-        final dy = 22.0 * d;
-        final rotY = -delta.clamp(-1.0, 1.0) * 0.22;
-
-        final perspective = Matrix4.identity()
-          ..setEntry(3, 2, 0.0012)
-          ..rotateY(rotY);
+        final scale = 1 - 0.14 * d;
+        final opacity = 1 - 0.3 * d;
+        final dy = 16.0 * d;
+        final dx = -side * 10.0; // vers le centre : on en voit davantage
+        final angle = side * 0.11; // ≈ 6°, comme des cartes tenues en main
 
         return Opacity(
           opacity: opacity,
           child: Transform.translate(
-            offset: Offset(0, dy),
-            child: Transform(
-              alignment: Alignment.center,
-              transform: perspective,
+            offset: Offset(dx, dy),
+            child: Transform.rotate(
+              angle: angle,
+              alignment: Alignment.bottomCenter,
               child: Transform.scale(scale: scale, child: child),
             ),
           ),
@@ -259,7 +258,7 @@ class _DepthTransform extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Carte de thème
+//  Carte de thème (style autocollant du logo)
 // ─────────────────────────────────────────────
 
 class ThemeCard extends StatelessWidget {
@@ -283,200 +282,159 @@ class ThemeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = visual;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: isActive ? null : onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(const Color(0xFF0E2A78), v.accentDeep, 0.32)!,
-              const Color(0xFF0B1C55),
-              const Color(0xFF081340),
+    const radius = 28.0;
+    return Semantics(
+      label: isActive ? 'Thème ${v.title}' : 'Afficher le thème ${v.title}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: isActive ? null : onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.fromLTRB(6, 6, 6, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            color: Colors.white, // liseré blanc extérieur, comme le logo
+            boxShadow: [
+              // Ombre franche à la couleur du thème : même de côté,
+              // on reconnaît le thème précédent / suivant.
+              BoxShadow(color: v.accentDeep.withOpacity(0.95), offset: const Offset(0, 7)),
+              if (isActive)
+                BoxShadow(color: v.accent.withOpacity(0.35), blurRadius: 36, spreadRadius: -4),
             ],
-            stops: const [0.0, 0.55, 1.0],
           ),
-          border: Border.all(
-            color: isActive ? v.accent.withOpacity(0.55) : Colors.white.withOpacity(0.08),
-            width: isActive ? 1.4 : 1,
-          ),
-          boxShadow: [
-            if (isActive)
-              BoxShadow(
-                color: v.accentDeep.withOpacity(0.42),
-                blurRadius: 42,
-                spreadRadius: -6,
-                offset: const Offset(0, 18),
-              ),
-            BoxShadow(
-              color: Colors.black.withOpacity(0.35),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
-          child: LayoutBuilder(builder: (context, c) {
-            final h = c.maxHeight;
-            final compact = h < 400;
-            final tiny = h < 310;
-            final pad = compact ? 16.0 : 20.0;
-
-            return Padding(
-              padding: EdgeInsets.all(pad),
-              child: Column(
-                children: [
-                  _CardTopRow(visual: v, isActive: isActive, compact: compact),
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: tiny ? 2 : 6),
-                      child: ThemeIllustration(
-                        visual: v,
-                        float: float,
-                        animate: animate && isActive,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    v.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: _textPrimary,
-                      fontSize: compact ? 22 : 26,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.6,
-                      height: 1.1,
-                    ),
-                  ),
-                  if (v.keywords.isNotEmpty) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      v.keywords.toUpperCase(),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color.lerp(v.accent, Colors.white, 0.35),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                  ],
-                  if (!tiny) ...[
-                    SizedBox(height: compact ? 6 : 8),
-                    Text(
-                      v.description,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _textSub,
-                        fontSize: compact ? 12.5 : 13.5,
-                        fontWeight: FontWeight.w500,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: compact ? 12 : 16),
-                  IgnorePointer(
-                    ignoring: !isActive,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 300),
-                      opacity: isActive ? 1 : 0.35,
-                      child: StartTestButton(
-                        visual: v,
-                        height: compact ? 48 : 54,
-                        onTap: onStart,
-                      ),
-                    ),
-                  ),
+          padding: const EdgeInsets.all(3),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius - 3),
+              border: Border.all(color: TouchlyColors.ink, width: 3),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(TouchlyColors.brandNavy, v.accent, 0.22)!,
+                  TouchlyColors.brandNavy,
+                  Color.lerp(TouchlyColors.brandNavy, TouchlyColors.night, 0.5)!,
                 ],
+                stops: const [0.0, 0.5, 1.0],
               ),
-            );
-          }),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius - 6),
+              child: Stack(children: [
+                // Trame de points façon BD, dans le coin haut
+                const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CardDotsPainter()))),
+                LayoutBuilder(builder: (context, c) {
+                  final h = c.maxHeight;
+                  final compact = h < 300;
+                  final tiny = h < 250;
+                  final pad = compact ? 12.0 : 16.0;
+
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(pad, pad, pad, pad + 2),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: ThemeIllustration(
+                            visual: v,
+                            float: float,
+                            animate: animate && isActive,
+                          ),
+                        ),
+                        Text(
+                          v.title,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: TouchlyFonts.display,
+                            color: Colors.white,
+                            fontSize: compact ? 21 : 25,
+                            height: 1.1,
+                            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
+                          ),
+                        ),
+                        if (v.keywords.isNotEmpty && !tiny) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            v.keywords.toUpperCase(),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color.lerp(v.accent, Colors.white, 0.3),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        ],
+                        if (!compact) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            v.description,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _textSub,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                        SizedBox(height: compact ? 10 : 14),
+                        IgnorePointer(
+                          ignoring: !isActive,
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 300),
+                            opacity: isActive ? 1 : 0.4,
+                            child: StartTestButton(
+                              visual: v,
+                              height: compact ? 44 : 50,
+                              onTap: onStart,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ]),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _CardTopRow extends StatelessWidget {
-  final ThemeVisual visual;
-  final bool isActive;
-  final bool compact;
-  const _CardTopRow({required this.visual, required this.isActive, required this.compact});
+/// Trame de points (demi-teintes BD) qui s'estompe depuis le coin haut droit.
+class _CardDotsPainter extends CustomPainter {
+  const _CardDotsPainter();
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.bolt_rounded, size: 13, color: Color.lerp(visual.accent, Colors.white, 0.3)),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  'Gratuit · sans inscription',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _textPrimary.withOpacity(0.85),
-                    fontSize: compact ? 10 : 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Indicateur "sélectionné"
-        AnimatedScale(
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutBack,
-          scale: isActive ? 1 : 0.4,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 220),
-            opacity: isActive ? 1 : 0,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: [visual.accent, visual.accentDeep]),
-                boxShadow: [
-                  BoxShadow(color: visual.accentDeep.withOpacity(0.5), blurRadius: 10),
-                ],
-              ),
-              child: const Icon(Icons.check_rounded, size: 16, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
-    );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withOpacity(0.07);
+    const step = 11.0;
+    final origin = Offset(size.width, 0);
+    final reach = size.width * 0.75;
+    for (var y = step / 2; y < size.height * 0.6; y += step) {
+      for (var x = step / 2; x < size.width; x += step) {
+        final k = 1 - (Offset(x, y) - origin).distance / reach;
+        if (k <= 0) continue;
+        canvas.drawCircle(Offset(x, y), 2.6 * k, paint);
+      }
+    }
   }
+
+  @override
+  bool shouldRepaint(_CardDotsPainter oldDelegate) => false;
 }
 
 // ─────────────────────────────────────────────
-//  Bouton "Commencer le test"
+//  Bouton "Commencer le test" (autocollant qui s'enfonce)
 // ─────────────────────────────────────────────
 
 class StartTestButton extends StatefulWidget {
@@ -488,7 +446,7 @@ class StartTestButton extends StatefulWidget {
     super.key,
     required this.visual,
     required this.onTap,
-    this.height = 54,
+    this.height = 50,
   });
 
   @override
@@ -506,6 +464,7 @@ class _StartTestButtonState extends State<StartTestButton> {
   Widget build(BuildContext context) {
     final v = widget.visual;
     final h = widget.height;
+    const depth = 4.0;
     return Semantics(
       button: true,
       label: 'Commencer le test ${v.title}',
@@ -516,49 +475,48 @@ class _StartTestButtonState extends State<StartTestButton> {
           widget.onTap();
         },
         onTapCancel: () => _set(false),
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 110),
-          scale: _down ? 0.96 : 1,
-          child: Container(
-            height: h,
-            width: double.infinity,
+        child: SizedBox(
+          height: h + depth,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 90),
+            margin: EdgeInsets.only(top: _down ? depth : 0, bottom: _down ? 0 : depth),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(h * 0.38),
+              borderRadius: BorderRadius.circular(h / 2),
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [v.accent, v.accentDeep],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color.lerp(v.accent, Colors.white, 0.15)!, v.accent],
               ),
+              border: Border.all(color: TouchlyColors.ink, width: 2.5),
               boxShadow: [
-                BoxShadow(
-                  color: v.accentDeep.withOpacity(_down ? 0.25 : 0.45),
-                  blurRadius: _down ? 12 : 24,
-                  offset: Offset(0, _down ? 4 : 10),
-                ),
+                if (!_down) const BoxShadow(color: TouchlyColors.ink, offset: Offset(0, depth)),
               ],
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text(
-                  'Commencer le test',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.2,
-                    shadows: [Shadow(color: Color(0x33000000), blurRadius: 6)],
+                Flexible(
+                  child: Text(
+                    'Commencer le test',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: TouchlyFonts.display,
+                      color: v.onAccent,
+                      fontSize: 17,
+                      letterSpacing: 0.3,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: 24,
+                  height: 24,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.22),
+                    color: v.onAccent.withOpacity(0.16),
                   ),
-                  child: const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white),
+                  child: Icon(Icons.play_arrow_rounded, size: 17, color: v.onAccent),
                 ),
               ],
             ),
@@ -570,103 +528,33 @@ class _StartTestButtonState extends State<StartTestButton> {
 }
 
 // ─────────────────────────────────────────────
-//  Miniatures précédent / suivant
+//  Flèches précédent / suivant
 // ─────────────────────────────────────────────
 
-class _NavThumb extends StatelessWidget {
-  final ThemeVisual visual;
-  final bool isNext;
+class _ArrowButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
-  const _NavThumb({required this.visual, required this.isNext, required this.onTap});
+  const _ArrowButton({required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final label = Column(
-      crossAxisAlignment: isNext ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          isNext ? 'SUIVANT' : 'PRÉCÉDENT',
-          style: TextStyle(
-            color: _textSub.withOpacity(0.7),
-            fontSize: 8.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          visual.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: isNext ? TextAlign.right : TextAlign.left,
-          style: const TextStyle(
-            color: _textPrimary,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
-    );
-
-    final chevron = Icon(
-      isNext ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
-      size: 18,
-      color: _textSub,
-    );
-
-    final content = Row(
-      key: ValueKey('${visual.title}-$isNext'),
-      children: isNext
-          ? [
-              Expanded(child: label),
-              const SizedBox(width: 8),
-              ThemeMiniIcon(visual: visual, size: 30),
-              const SizedBox(width: 2),
-              chevron,
-            ]
-          : [
-              chevron,
-              const SizedBox(width: 2),
-              ThemeMiniIcon(visual: visual, size: 30),
-              const SizedBox(width: 8),
-              Expanded(child: label),
-            ],
-    );
-
     return Semantics(
       button: true,
-      label: '${isNext ? 'Thème suivant' : 'Thème précédent'} : ${visual.title}',
+      label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          width: 38,
+          height: 38,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
+            shape: BoxShape.circle,
+            color: Colors.white.withOpacity(0.08),
+            border: Border.all(color: Colors.white.withOpacity(0.18), width: 1.5),
           ),
-          child: ClipRect(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, anim) => FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: Offset(isNext ? 0.25 : -0.25, 0),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
-                ),
-              ),
-              child: content,
-            ),
-          ),
+          child: Icon(icon, size: 24, color: Colors.white),
         ),
       ),
     );
@@ -674,18 +562,20 @@ class _NavThumb extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Indicateur de position (suit le doigt, circulaire)
+//  Indicateur de position (suit le doigt, circulaire,
+//  chaque point prend la couleur de son thème)
 // ─────────────────────────────────────────────
 
 class _LoopDots extends StatelessWidget {
   final PageController controller;
-  final int count;
+  final List<ThemeVisual> visuals;
   final int fallbackPage;
 
-  const _LoopDots({required this.controller, required this.count, required this.fallbackPage});
+  const _LoopDots({required this.controller, required this.visuals, required this.fallbackPage});
 
   @override
   Widget build(BuildContext context) {
+    final count = visuals.length;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
@@ -701,11 +591,11 @@ class _LoopDots extends StatelessWidget {
             final d = math.min(raw, count - raw).clamp(0.0, 1.0);
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: 6 + (1 - d) * 14,
-              height: 6,
+              width: 8 + (1 - d) * 16,
+              height: 8,
               decoration: BoxDecoration(
-                color: Color.lerp(const Color(0xFFFFD700), Colors.white.withOpacity(0.25), d),
-                borderRadius: BorderRadius.circular(3),
+                color: Color.lerp(visuals[i].accent, Colors.white.withOpacity(0.25), d),
+                borderRadius: BorderRadius.circular(4),
               ),
             );
           }),
@@ -722,7 +612,8 @@ class _LoopDots extends StatelessWidget {
 class _SwipeHint extends StatelessWidget {
   final Animation<double> float;
   final bool animate;
-  const _SwipeHint({required this.float, required this.animate});
+  final Color color;
+  const _SwipeHint({required this.float, required this.animate, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -735,13 +626,13 @@ class _SwipeHint extends StatelessWidget {
             offset: Offset(math.sin(float.value * 2 * math.pi * 4) * 4, 0),
             child: child,
           ),
-          child: Icon(Icons.swipe_rounded, size: 15, color: _textSub.withOpacity(0.8)),
+          child: Icon(Icons.swipe_rounded, size: 15, color: color),
         ),
         const SizedBox(width: 8),
         Text(
-          'Fais glisser pour découvrir les thèmes',
+          'Fais glisser pour changer de thème',
           style: TextStyle(
-            color: _textSub.withOpacity(0.8),
+            color: _textSub.withOpacity(0.85),
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
           ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
 
 // ─────────────────────────────────────────────
 //  Identité visuelle de chaque thème de démo
@@ -19,6 +20,8 @@ class ThemeVisual {
   final String description;
   final Color accent;
   final Color accentDeep;
+  /// Couleur du texte / des icônes posés sur l'accent (lisibilité).
+  final Color onAccent;
   final IconData icon;
   final String? emoji;
 
@@ -30,6 +33,7 @@ class ThemeVisual {
     required this.accent,
     required this.accentDeep,
     required this.icon,
+    this.onAccent = Colors.white,
     this.emoji,
   });
 
@@ -38,8 +42,9 @@ class ThemeVisual {
     title: 'Culture G',
     keywords: 'Histoire · Géo · Art · Actu',
     description: 'Explore tes connaissances et découvre ce que tu sais vraiment.',
-    accent: Color(0xFF9B8CFF),
-    accentDeep: Color(0xFF5B3DF5),
+    accent: TouchlyColors.brandYellow,
+    accentDeep: TouchlyColors.brandYellowDeep,
+    onAccent: TouchlyColors.ink,
     icon: Icons.public_rounded,
   );
 
@@ -48,8 +53,8 @@ class ThemeVisual {
     title: 'Sport',
     keywords: 'Foot · Basket · Tennis · Rugby · F1',
     description: 'Teste tes connaissances sur tes disciplines sportives préférées.',
-    accent: Color(0xFFFFA14A),
-    accentDeep: Color(0xFFFF4D6D),
+    accent: TouchlyColors.brandRed,
+    accentDeep: TouchlyColors.brandRedDeep,
     icon: Icons.emoji_events_rounded,
   );
 
@@ -58,8 +63,8 @@ class ThemeVisual {
     title: 'Science & Nature',
     keywords: 'Espace · Vivant · Physique · Planète',
     description: 'Explore les mystères de la science et du monde vivant.',
-    accent: Color(0xFF2EE6B6),
-    accentDeep: Color(0xFF0E8FE9),
+    accent: TouchlyColors.brandBlue,
+    accentDeep: TouchlyColors.brandBlueDeep,
     icon: Icons.science_rounded,
   );
 
@@ -77,8 +82,9 @@ class ThemeVisual {
       title: name,
       keywords: '',
       description: 'Teste tes connaissances sur ce thème.',
-      accent: const Color(0xFFFFD700),
-      accentDeep: const Color(0xFFFF9F1C),
+      accent: TouchlyColors.brandYellow,
+      accentDeep: TouchlyColors.brandYellowDeep,
+      onAccent: TouchlyColors.ink,
       icon: Icons.quiz_rounded,
       emoji: emoji,
     );
@@ -89,9 +95,10 @@ class ThemeVisual {
 //  Illustration composée (héros + satellites flottants)
 // ─────────────────────────────────────────────
 
-/// Composition vectorielle 100 % Flutter (aucun asset, aucun package) :
-/// un élément central en verre coloré, entouré d'objets en orbite
-/// qui flottent légèrement quand la carte est active.
+/// Composition vectorielle 100 % Flutter (aucun asset, aucun package),
+/// style « autocollant » du logo : un élément central cerclé de blanc et
+/// de marine, entouré de pastilles qui flottent quand la carte est active.
+/// Couleurs limitées à la charte : jaune, rouge, bleu, marine, blanc.
 class ThemeIllustration extends StatelessWidget {
   final ThemeVisual visual;
   final Animation<double> float; // 0 → 1 en boucle
@@ -188,43 +195,39 @@ class _Sat {
 }
 
 List<_Sat> _satellitesFor(ThemeVisual v) {
+  const w = Colors.white;
+  const y = TouchlyColors.brandYellow;
+  const r = TouchlyColors.brandRed;
   switch (v.kind) {
     case ThemeKind.culture:
       return [
-        _Sat(-145, (d) => _GlassBadge.icon(d, Icons.menu_book_rounded, const Color(0xFFFFD166)),
-            tilt: -0.18, phase: 0.0),
-        _Sat(-35, (d) => _GlassBadge.icon(d, Icons.account_balance_rounded, const Color(0xFFE9D5FF)),
-            tilt: 0.12, phase: 0.25),
-        _Sat(35, (d) => _GlassBadge.icon(d, Icons.lightbulb_rounded, const Color(0xFFFFE066)),
-            tilt: -0.10, phase: 0.5),
-        _Sat(145, (d) => _GlassBadge.icon(d, Icons.palette_rounded, const Color(0xFFFF8FAB)),
-            tilt: 0.16, phase: 0.75),
+        _Sat(-145, (d) => _GlassBadge.icon(d, Icons.menu_book_rounded, w), tilt: -0.18, phase: 0.0),
+        _Sat(-35, (d) => _GlassBadge.icon(d, Icons.account_balance_rounded, y), tilt: 0.12, phase: 0.25),
+        _Sat(35, (d) => _GlassBadge.icon(d, Icons.lightbulb_rounded, y), tilt: -0.10, phase: 0.5),
+        _Sat(145, (d) => _GlassBadge.icon(d, Icons.palette_rounded, r), tilt: 0.16, phase: 0.75),
       ];
     case ThemeKind.sport:
       return [
-        _Sat(-160, (d) => _GlassBadge.icon(d, Icons.sports_soccer_rounded, Colors.white, circle: true),
+        _Sat(-160, (d) => _GlassBadge.icon(d, Icons.sports_soccer_rounded, w, circle: true),
             size: 0.19, tilt: -0.2, phase: 0.0),
-        _Sat(-88, (d) => _GlassBadge.icon(d, Icons.sports_basketball_rounded, const Color(0xFFFF8A3D), circle: true),
+        _Sat(-88, (d) => _GlassBadge.icon(d, Icons.sports_basketball_rounded, y, circle: true),
             size: 0.19, tilt: 0.15, phase: 0.2),
-        _Sat(-15, (d) => _GlassBadge.icon(d, Icons.sports_tennis_rounded, const Color(0xFFD9F99D), circle: true),
+        _Sat(-15, (d) => _GlassBadge.icon(d, Icons.sports_tennis_rounded, w, circle: true),
             size: 0.19, tilt: 0.25, phase: 0.4),
-        _Sat(55, (d) => _GlassBadge.icon(d, Icons.sports_rugby_rounded, const Color(0xFFE0B084), circle: true),
+        _Sat(55, (d) => _GlassBadge.icon(d, Icons.sports_rugby_rounded, y, circle: true),
             size: 0.19, tilt: -0.35, phase: 0.6),
-        _Sat(125, (d) => _GlassBadge.icon(d, Icons.sports_motorsports_rounded, const Color(0xFFFF7A93), circle: true),
+        _Sat(125, (d) => _GlassBadge.icon(d, Icons.sports_motorsports_rounded, w, circle: true),
             size: 0.19, tilt: 0.1, phase: 0.8),
       ];
     case ThemeKind.science:
       return [
-        _Sat(-140, (d) => _GlassBadge(size: d, tint: const Color(0xFF5EEAD4),
+        _Sat(-140, (d) => _GlassBadge(size: d, tint: w,
             child: SizedBox(width: d * 0.42, height: d * 0.62,
-                child: const CustomPaint(painter: _DnaPainter(Color(0xFF5EEAD4), Color(0xFF7DD3FC))))),
+                child: const CustomPaint(painter: _DnaPainter(w, y)))),
             size: 0.22, tilt: 0.35, phase: 0.0),
-        _Sat(-60, (d) => _GlassBadge.icon(d, Icons.biotech_rounded, const Color(0xFFA7F3D0)),
-            tilt: 0.12, phase: 0.3),
-        _Sat(30, (d) => _GlassBadge.icon(d, Icons.eco_rounded, const Color(0xFF86EFAC)),
-            tilt: -0.15, phase: 0.55),
-        _Sat(112, (d) => _GlassBadge.icon(d, Icons.auto_awesome_rounded, const Color(0xFFFFE066)),
-            size: 0.18, tilt: 0.1, phase: 0.8),
+        _Sat(-60, (d) => _GlassBadge.icon(d, Icons.biotech_rounded, w), tilt: 0.12, phase: 0.3),
+        _Sat(30, (d) => _GlassBadge.icon(d, Icons.eco_rounded, y), tilt: -0.15, phase: 0.55),
+        _Sat(112, (d) => _GlassBadge.icon(d, Icons.auto_awesome_rounded, y), size: 0.18, tilt: 0.1, phase: 0.8),
       ];
     case ThemeKind.generic:
       return const [];
@@ -245,10 +248,10 @@ class _Hero extends StatelessWidget {
     Widget? inner;
     switch (visual.kind) {
       case ThemeKind.culture:
-        inner = Icon(Icons.public_rounded, size: orb * 0.62, color: Colors.white);
+        inner = Icon(Icons.public_rounded, size: orb * 0.62, color: visual.onAccent);
         break;
       case ThemeKind.sport:
-        inner = Icon(Icons.emoji_events_rounded, size: orb * 0.56, color: Colors.white);
+        inner = Icon(Icons.emoji_events_rounded, size: orb * 0.56, color: visual.onAccent);
         break;
       case ThemeKind.science:
         inner = null; // la planète elle-même
@@ -256,7 +259,7 @@ class _Hero extends StatelessWidget {
       case ThemeKind.generic:
         inner = visual.emoji != null
             ? Text(visual.emoji!, style: TextStyle(fontSize: orb * 0.45))
-            : Icon(visual.icon, size: orb * 0.55, color: Colors.white);
+            : Icon(visual.icon, size: orb * 0.55, color: visual.onAccent);
         break;
     }
 
@@ -266,9 +269,9 @@ class _Hero extends StatelessWidget {
 
     // Planète avec anneau : arrière de l'anneau → planète → avant de l'anneau.
     return Stack(alignment: Alignment.center, children: [
-      Positioned.fill(child: CustomPaint(painter: _RingPainter(front: false, color: visual.accent))),
+      const Positioned.fill(child: CustomPaint(painter: _RingPainter(front: false, color: TouchlyColors.brandYellow))),
       orbWidget,
-      Positioned.fill(child: CustomPaint(painter: _RingPainter(front: true, color: visual.accent))),
+      const Positioned.fill(child: CustomPaint(painter: _RingPainter(front: true, color: TouchlyColors.brandYellow))),
     ]);
   }
 }
@@ -281,40 +284,50 @@ class _Orb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ring = math.max(2.0, diameter * 0.035);
     return Container(
       width: diameter,
       height: diameter,
+      padding: EdgeInsets.all(ring),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [visual.accent, visual.accentDeep],
-        ),
+        color: Colors.white,
         boxShadow: [
-          BoxShadow(
-            color: visual.accentDeep.withOpacity(0.55),
-            blurRadius: diameter * 0.45,
-            offset: Offset(0, diameter * 0.14),
-          ),
+          // Ombre « tampon » franche, comme un autocollant posé sur la carte.
+          BoxShadow(color: TouchlyColors.ink.withOpacity(0.85), offset: Offset(0, diameter * 0.06)),
+          BoxShadow(color: visual.accentDeep.withOpacity(0.45), blurRadius: diameter * 0.45),
         ],
       ),
-      child: Stack(alignment: Alignment.center, children: [
-        // Reflet "verre"
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                center: const Alignment(-0.45, -0.55),
-                radius: 0.85,
-                colors: [Colors.white.withOpacity(0.45), Colors.white.withOpacity(0)],
-              ),
+      child: Container(
+        padding: EdgeInsets.all(ring),
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.ink),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [visual.accent, visual.accentDeep],
             ),
           ),
+          child: Stack(alignment: Alignment.center, children: [
+            // Reflet brillant (comme les mains élastiques)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.45, -0.55),
+                    radius: 0.8,
+                    colors: [Colors.white.withOpacity(0.5), Colors.white.withOpacity(0)],
+                  ),
+                ),
+              ),
+            ),
+            if (child != null) child!,
+          ]),
         ),
-        if (child != null) child!,
-      ]),
+      ),
     );
   }
 }
@@ -349,22 +362,11 @@ class _GlassBadge extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circle ? null : BorderRadius.circular(size * 0.32),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(Colors.white, tint, 0.25)!.withOpacity(0.20),
-            tint.withOpacity(0.08),
-          ],
-        ),
-        border: Border.all(color: Colors.white.withOpacity(0.22), width: 1),
+        borderRadius: circle ? null : BorderRadius.circular(size * 0.3),
+        color: Color.lerp(TouchlyColors.ink, tint, 0.12),
+        border: Border.all(color: tint.withOpacity(0.9), width: math.max(1.5, size * 0.05)),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.28),
-            blurRadius: size * 0.35,
-            offset: Offset(0, size * 0.12),
-          ),
+          BoxShadow(color: TouchlyColors.ink.withOpacity(0.8), offset: Offset(0, size * 0.09)),
         ],
       ),
       child: Center(child: child),
@@ -395,7 +397,7 @@ class _StaticLayer extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(colors: [
-              visual.accent.withOpacity(0.32),
+              visual.accent.withOpacity(0.26),
               visual.accent.withOpacity(0.0),
             ]),
           ),
@@ -410,8 +412,10 @@ class _StaticLayer extends StatelessWidget {
           top: s / 2 + sparkles[i].dy * s - 4,
           child: Icon(
             Icons.star_rounded,
-            size: i.isEven ? 8 : 6,
-            color: Colors.white.withOpacity(i.isEven ? 0.35 : 0.22),
+            size: i.isEven ? 9 : 6,
+            color: i.isEven
+                ? TouchlyColors.brandYellow.withOpacity(0.55)
+                : Colors.white.withOpacity(0.3),
           ),
         ),
     ]);
@@ -533,20 +537,11 @@ class ThemeMiniIcon extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [visual.accent, visual.accentDeep],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: visual.accentDeep.withOpacity(0.45),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        color: visual.accent,
+        border: Border.all(color: TouchlyColors.ink, width: 2),
+        boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
       ),
-      child: Icon(visual.icon, size: size * 0.55, color: Colors.white),
+      child: Icon(visual.icon, size: size * 0.52, color: visual.onAccent),
     );
   }
 }

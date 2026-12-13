@@ -119,7 +119,8 @@ class MixGameBuilder {
       return MixResult(questionSet: null, perTheme: perTheme, emptyThemes: emptyThemes);
     }
 
-    // La partie est enregistrée sur le thème choisi le mieux fourni.
+    // Thème affiché pour la partie : le mieux fourni (les points, eux,
+    // sont calculés par le serveur sur l'ensemble des thèmes du mix).
     final sessionThemeId =
         pools.entries.reduce((a, b) => a.value.length >= b.value.length ? a : b).key;
 
@@ -128,6 +129,7 @@ class MixGameBuilder {
         questions: [for (final e in plan) e.value],
         originThemes: {for (final e in plan) e.value.id: themes[e.key]!},
         sessionThemeId: sessionThemeId,
+        mixThemeIds: themes.keys.toList(),
       ),
       perTheme: perTheme,
       emptyThemes: emptyThemes,

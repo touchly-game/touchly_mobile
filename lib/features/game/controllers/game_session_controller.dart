@@ -1,23 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:touchly/features/game/models/game_player.dart';
+import 'package:touchly/features/game/models/game_table.dart';
 
-/// Résultat d'une manche, tel que saisi par le maître du jeu dans le
-/// popup de fin de manche. Les annulations/redirections de bombes via
-/// une carte Chance sont déjà résolues côté UI : `finalBombPlayerIds`
-/// contient la liste définitive des joueurs qui reçoivent une bombe.
-///
-/// La touche anticipée ("avant le GO") n'est pas un résultat de manche :
-/// c'est un événement en cours de manche, géré via `excludeForCurrentRound()`.
-class RoundOutcome {
-  final String? correctPlayerId;
-  final List<String> finalBombPlayerIds;
+export 'package:touchly/features/game/models/game_table.dart'
+    show RoundOutcome, BombCatch, ChanceUse, ChanceUseSide, TableSide, PassOption, PassBlock;
 
-  const RoundOutcome({
-    this.correctPlayerId,
-    this.finalBombPlayerIds = const [],
-  });
-}
-
+/// État d'une partie : joueurs (dans l'ordre autour de la table), points,
+/// bombes, cartes Chance gardées et gagnant.
+/// Les règles elles-mêmes sont dans [GameTable].
 class GameSessionController extends ChangeNotifier {
   final List<GamePlayer> _players = [];
   GamePlayer? _winner;
@@ -27,6 +17,7 @@ class GameSessionController extends ChangeNotifier {
   /// (pénalité "touché avant le GO"). Vidé à la fin de chaque manche.
   final Set<String> _excludedThisRoundIds = {};
 
+  /// Joueurs dans l'ordre autour de la table (sens des aiguilles d'une montre).
   List<GamePlayer> get players => List.unmodifiable(_players);
 
   /// Mode Apéro : le gagnant de chaque manche distribue une gorgée.
@@ -36,22 +27,13 @@ class GameSessionController extends ChangeNotifier {
   List<String> get playerNames => _players.map((p) => p.name).toList();
 
   /// Joueurs encore en course (non éliminés).
-  List<GamePlayer> get activePlayers =>
-      _players.where((p) => !p.isEliminated).toList();
+  List<GamePlayer> get activePlayers => _players.where((p) => !p.isEliminated).toList();
 
-  /// Joueurs sélectionnables dans le popup de fin de manche :
-  /// ni éliminés, ni en train de "passer" leur tour (bombe),
-  /// ni exclus de la manche en cours (touche anticipée).
-  List<GamePlayer> get selectablePlayers => _players
-      .where((p) =>
-          !p.isEliminated &&
-          !p.skipNextTurn &&
-          !_excludedThisRoundIds.contains(p.id))
-      .toList();
-
-  /// Joueurs actuellement hors-jeu pour le tour en cours (bombe).
-  List<GamePlayer> get skippingPlayers =>
-      _players.where((p) => !p.isEliminated && p.skipNextTurn).toList();
+  /// Joueurs pouvant attraper une carte sur la manche en cours :
+  /// ni éliminés, ni exclus de la manche (touche anticipée).
+  /// Avec 1 ou 2 bombes, un joueur joue normalement.
+  List<GamePlayer> get selectablePlayers =>
+      _players.where((p) => !p.isEliminated && !_excludedThisRoundIds.contains(p.id)).toList();
 
   // ── Exclusions "touché avant le GO" ─────────────────────────
 
@@ -76,6 +58,15 @@ class GameSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ── Placement autour de la table ────────────────────────────
+
+  /// Voisin encore en jeu à gauche / à droite (recalculé après chaque élimination).
+  GamePlayer? neighborOf(String playerId, TableSide side) => GameTable.neighbor(_players, playerId, side);
+
+  /// Destinataire d'une bombe transmise par [holderId] vers [side]
+  /// (le voisin encore en jeu de ce côté).
+  PassOption passOption(String holderId, TableSide side) => GameTable.passOption(_players, holderId, side);
+
   // ── Cycle de vie de la partie ───────────────────────────────
 
   GamePlayer? get winner => _winner;
@@ -95,6 +86,7 @@ class GameSessionController extends ChangeNotifier {
     return null;
   }
 
+  /// [names] dans l'ordre où les joueurs sont assis autour de la table.
   void setPlayers(List<String> names, {bool aperoMode = false}) {
     final stamp = DateTime.now().microsecondsSinceEpoch;
     _players
@@ -109,43 +101,16 @@ class GameSessionController extends ChangeNotifier {
   }
 
   void applyRoundResult(RoundOutcome outcome) {
-    // 1. Les joueurs qui ont "passé" ce tour reviennent au suivant.
-    for (var i = 0; i < _players.length; i++) {
-      if (_players[i].skipNextTurn) {
-        _players[i] = _players[i].copyWith(skipNextTurn: false);
-      }
-    }
+    final next = GameTable.applyRound(_players, outcome, excludedIds: _excludedThisRoundIds);
+    _players
+      ..clear()
+      ..addAll(next);
 
-    // 2. Point pour la bonne réponse.
-    final correctIdx = _players.indexWhere((p) => p.id == outcome.correctPlayerId);
-    if (correctIdx != -1) {
-      _players[correctIdx] =
-          _players[correctIdx].copyWith(points: _players[correctIdx].points + 1);
-    }
-
-    // 3. Bombes (annulations/redirections déjà résolues côté UI).
-    for (final id in outcome.finalBombPlayerIds) {
-      final idx = _players.indexWhere((p) => p.id == id);
-      if (idx == -1 || _players[idx].isEliminated) continue;
-      final newBombs = _players[idx].bombs + 1;
-      _players[idx] = _players[idx].copyWith(
-        bombs: newBombs,
-        // Éliminé à 3 bombes : inutile de lui faire "passer" un tour.
-        skipNextTurn: newBombs < 3,
-      );
-    }
-
-    // 4. La pénalité "touché avant le GO" ne dure qu'une manche.
+    // La pénalité "touché avant le GO" ne dure qu'une manche.
     _excludedThisRoundIds.clear();
 
-    // 5. Victoire : premier à 5 points, ou dernier joueur encore en jeu.
-    final winners = _players.where((p) => p.isWinner && !p.isEliminated).toList();
-    if (winners.isNotEmpty) {
-      _winner = winners.first;
-    } else {
-      final alive = activePlayers;
-      if (_players.length > 1 && alive.length == 1) _winner = alive.first;
-    }
+    // Victoire : premier à 5 points, ou dernier joueur encore en jeu.
+    _winner ??= GameTable.winnerOf(_players);
 
     notifyListeners();
   }

@@ -5,6 +5,8 @@ import 'package:touchly/features/game_modes/pages/game_mode_detail_page.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 
 import 'package:touchly/features/game_modes/data/game_mode_data.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 class GameModesPage extends StatefulWidget {
   const GameModesPage({super.key});
@@ -56,22 +58,20 @@ class _GameModesPageState extends State<GameModesPage>
             Positioned(bottom: 100, left: -60,
                 child: _GlowBlob(size: 200, color: TouchlyColors.bgLight.withOpacity(0.14))),
             SafeArea(
-              child: Column(
+              child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 20, 4),
                     child: Row(
                       children: [
-                        IconButton(
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                              color: TouchlyColors.white, size: 18),
-                        ),
+                        const Padding(padding: EdgeInsets.only(left: 8, right: 12), child: TouchlyBackButton()),
                         const Text('Modes de jeu',
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: TouchlyFonts.card, 
                                 color: TouchlyColors.white,
                                 fontSize: 20,
-                                fontWeight: FontWeight.w900)),
+                                fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                       ],
                     ),
                   ),
@@ -114,6 +114,7 @@ class _GameModesPageState extends State<GameModesPage>
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ],

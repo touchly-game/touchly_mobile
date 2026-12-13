@@ -61,6 +61,20 @@ class EconomyRules {
     return points;
   }
 
+  /// Ajouter un joueur à un championnat déjà commencé (miroir de la
+  /// constante SQL de `add_championship_player`). = 2 thèmes = 4 parties
+  /// complètes ≈ 0,40 € avec le pack de points.
+  static const int championshipPlayerCost = 200;
+
+  /// Touchly Mix : points proportionnels aux questions réellement jouées
+  /// (miroir de la fonction SQL `touchly_mix_points`).
+  /// Ex. 5 jouées sur 10 → 50 × 5/10 = 25 pts.
+  static int mixPointsFor(int played, int target) {
+    if (target <= 0 || played <= 0) return 0;
+    final p = played > target ? target : played;
+    return (pointsFullGame * p / target).round();
+  }
+
   /// Prochain palier à atteindre (null si 100 % atteint).
   static RewardTier? nextTier(int played, int target) {
     for (final tier in tiers) {

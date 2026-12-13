@@ -7,6 +7,8 @@ import 'package:touchly/features/championship/data/championship_repository.dart'
 import 'package:touchly/features/championship/models/championship.dart';
 import 'package:touchly/features/championship/pages/championship_create_page.dart';
 import 'package:touchly/features/championship/widgets/championship_widgets.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_theme.dart';
 
 /// Choix fait au lancement d'une partie.
 class ChampionshipModeChoice {
@@ -90,8 +92,7 @@ Future<ChampionshipModeChoice?> showChampionshipModeSheet(
   return showModalBottomSheet<ChampionshipModeChoice>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: TouchlyColors.sheet,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    shape: TouchlyTheme.sheetShape,
     builder: (_) => _ModeSheet(playerCount: playerCount, current: current),
   );
 }
@@ -136,7 +137,7 @@ class _ModeSheetState extends State<_ModeSheet> {
           ),
           const SizedBox(height: 16),
           const Text('Comment souhaitez-vous jouer ?',
-              style: TextStyle(color: TouchlyColors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+              style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 21, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
           const SizedBox(height: 16),
           _Option(
             emoji: '🎮',
@@ -191,7 +192,7 @@ class _ModeSheetState extends State<_ModeSheet> {
                           border: Border.all(color: ChampionshipStyle.accent(c.colorIndex).withOpacity(0.5)),
                         ),
                         child: Row(children: [
-                          ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: 42),
+                          TeamPhoto(championship: c, size: 42),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

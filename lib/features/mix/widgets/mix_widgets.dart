@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:touchly/core/models/app_theme.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/features/economy/adult_content_gate.dart';
+import 'package:touchly/features/economy/economy_rules.dart';
+import 'package:touchly/features/economy/widgets/unlock_button.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 Color _accentOf(AppTheme t) => t.accentColor ?? TouchlyColors.accentFor(t.name);
 Color _playerColor(int i) => TouchlyColors.avatarPalette[i % TouchlyColors.avatarPalette.length];
@@ -24,24 +28,27 @@ class TouchlyMixCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pressable(
       onTap: onTap,
+      // Carte verte à rayons : avec le bleu et le rouge de l'accueil,
+      // on retrouve les trois couleurs des cartes A / B / C.
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              TouchlyColors.violet.withOpacity(0.45),
-              TouchlyColors.bgLight.withOpacity(0.25),
-            ],
-          ),
-          border: Border.all(color: TouchlyColors.yellow.withOpacity(0.35)),
-          boxShadow: [
-            BoxShadow(color: TouchlyColors.violet.withOpacity(0.25), blurRadius: 24, offset: const Offset(0, 10)),
-          ],
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
         ),
-        child: Row(children: [
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: CustomPaint(
+            painter: const RaysPainter(
+              base: TouchlyColors.cardGreen,
+              light: Color(0xFF7CC96B),
+              dark: Color(0xFF49A038),
+              center: Offset(0.12, 0.5),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+              child: Row(children: [
           _MixEmblem(emojis: [for (final t in themes.take(4)) t.emoji]),
           const SizedBox(width: 14),
           Expanded(
@@ -51,36 +58,26 @@ class TouchlyMixCard extends StatelessWidget {
                   child: Text('Touchly Mix',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                      style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: TouchlyColors.yellow,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text('NOUVEAU',
-                      style: TextStyle(
-                          color: TouchlyColors.navy, fontSize: 8.5, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
-                ),
+                const StickerBadge(label: 'NOUVEAU', fontSize: 10, angle: 0.05),
               ]),
               const SizedBox(height: 3),
               const Text('Chacun son thème, une seule partie !',
-                  style: TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
             ]),
           ),
           const SizedBox(width: 8),
           Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: TouchlyColors.primaryButtonGradient,
-              boxShadow: [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.4), blurRadius: 12)],
-            ),
-            child: const Icon(Icons.shuffle_rounded, color: TouchlyColors.navy, size: 22),
+            width: 48, height: 48,
+            decoration: touchlySticker(color: TouchlyColors.yellow, shape: BoxShape.circle, depth: 3.5),
+            child: const Icon(Icons.shuffle_rounded, color: TouchlyColors.ink, size: 24),
           ),
         ]),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -108,9 +105,10 @@ class _MixEmblem extends StatelessWidget {
               child: Container(
                 width: 34, height: 34,
                 decoration: BoxDecoration(
-                  color: TouchlyColors.handColors[i % 4].withOpacity(0.9),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: Colors.white.withOpacity(0.8), width: 1.5),
+                  border: Border.all(color: TouchlyColors.ink, width: 2),
+                  boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
                 ),
                 child: Center(child: Text(list[i], style: const TextStyle(fontSize: 16))),
               ),
@@ -141,14 +139,15 @@ class MixHeader extends StatelessWidget {
         const SizedBox(width: 6),
         const Expanded(
           child: Text('Touchly Mix',
-              style: TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: TouchlyColors.yellow.withOpacity(0.12),
+            color: Color.lerp(TouchlyColors.surface, TouchlyColors.yellow, 0.3),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: TouchlyColors.yellow.withOpacity(0.3)),
+            border: Border.all(color: TouchlyColors.yellow, width: 2),
+            boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.yellow, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 3))],
           ),
           child: Text(stepLabel,
               style: const TextStyle(color: TouchlyColors.yellow, fontSize: 12.5, fontWeight: FontWeight.w900)),
@@ -256,38 +255,34 @@ class MixThemeCard extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           padding: const EdgeInsets.all(12),
+          // Carte blanche ; choisie = carte jaune « tapée » (plus d'ombre)
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: selected
-                  ? [accent.withOpacity(0.45), TouchlyColors.yellow.withOpacity(0.12)]
-                  : [accent.withOpacity(0.16), Colors.white.withOpacity(0.04)],
-            ),
-            border: Border.all(
-              color: selected ? TouchlyColors.yellow : Colors.white.withOpacity(0.10),
-              width: selected ? 2.2 : 1,
-            ),
-            boxShadow: selected
-                ? [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.35), blurRadius: 18, offset: const Offset(0, 6))]
-                : null,
+            color: selected ? TouchlyColors.yellow : Colors.white,
+            border: Border.all(color: TouchlyColors.ink, width: selected ? 3 : 2.5),
+            boxShadow: [
+              BoxShadow(color: selected ? accent : TouchlyColors.ink, offset: Offset(0, selected ? 2 : 5)),
+            ],
           ),
           child: Opacity(
             opacity: empty ? 0.45 : 1,
             child: Stack(fit: StackFit.expand, children: [
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                ThemeThumb(theme: theme, size: 50, radius: 16),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ThemeThumb(theme: theme, size: 50, radius: 16),
+                  if (theme.isAdult) ...[const SizedBox(width: 6), const AdultBadge()],
+                ]),
                 const Spacer(),
                 Text(theme.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: TouchlyColors.white, fontSize: 14.5, fontWeight: FontWeight.w900, height: 1.15)),
+                        fontFamily: TouchlyFonts.card,
+                        color: TouchlyColors.ink, fontSize: 15, fontWeight: FontWeight.w800, height: 1.15)),
                 const SizedBox(height: 4),
                 Text(empty ? 'Aucune question' : '$availableQuestions questions',
                     style: TextStyle(
-                        color: TouchlyColors.textSub.withOpacity(0.9), fontSize: 11, fontWeight: FontWeight.w700)),
+                        color: TouchlyColors.ink.withOpacity(0.65), fontSize: 11.5, fontWeight: FontWeight.w700)),
               ]),
               // Coche de sélection
               Positioned(
@@ -298,8 +293,8 @@ class MixThemeCard extends StatelessWidget {
                   scale: selected ? 1 : 0,
                   child: Container(
                     width: 26, height: 26,
-                    decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.yellow),
-                    child: const Icon(Icons.check_rounded, size: 17, color: TouchlyColors.navy),
+                    decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.ink),
+                    child: const Icon(Icons.check_rounded, size: 17, color: TouchlyColors.yellow),
                   ),
                 ),
               ),
@@ -310,11 +305,12 @@ class MixThemeCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.25),
+                      color: TouchlyColors.cardBlue,
                       borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: TouchlyColors.ink, width: 1.5),
                     ),
                     child: Text('👥 ${chosenBy.length}',
-                        style: const TextStyle(color: TouchlyColors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                        style: const TextStyle(color: TouchlyColors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
                   ),
                 ),
             ]),
@@ -325,47 +321,246 @@ class MixThemeCard extends StatelessWidget {
   }
 }
 
-/// Thèmes verrouillés : visibles mais non sélectionnables.
-class MixLockedThemes extends StatelessWidget {
-  final List<AppTheme> themes;
-  final VoidCallback onTap;
-  const MixLockedThemes({super.key, required this.themes, required this.onTap});
+/// Thèmes que l'utilisateur peut débloquer MAINTENANT avec ses points
+/// (prix ≤ solde, non possédés, en vente). Mise à jour dès que le solde
+/// ou les thèmes possédés changent.
+class MixUnlockableThemes extends StatelessWidget {
+  final int balance;
+  final List<AppTheme> themes; // déjà filtrés et triés
+  final int? nextPrice; // prix du prochain thème hors de portée (s'il y en a)
+  final String? busyId;
+  final ValueChanged<AppTheme> onUnlock;
+
+  const MixUnlockableThemes({
+    super.key,
+    required this.balance,
+    required this.themes,
+    required this.onUnlock,
+    this.nextPrice,
+    this.busyId,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Icon(Icons.lock_rounded, size: 14, color: TouchlyColors.textSub.withOpacity(0.7)),
-        const SizedBox(width: 6),
-        Text('À débloquer dans la boutique',
-            style: TextStyle(
-                color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 12, fontWeight: FontWeight.w800)),
-      ]),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final t in themes)
-          GestureDetector(
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.04),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
-              ),
-              child: Opacity(
-                opacity: 0.55,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(t.emoji, style: const TextStyle(fontSize: 13)),
-                  const SizedBox(width: 6),
-                  Text(t.name,
-                      style: const TextStyle(color: TouchlyColors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.lock_open_rounded, size: 16, color: TouchlyColors.yellow),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text('ENVIE D\'UN NOUVEL UNIVERS ?',
+                style: TextStyle(color: TouchlyColors.textSub, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1)),
           ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Color.lerp(TouchlyColors.surface, TouchlyColors.yellow, 0.3),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: TouchlyColors.yellow, width: 2),
+              boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.yellow, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Text('TES POINTS : ',
+                  style: TextStyle(color: TouchlyColors.yellow, fontSize: 10.5, fontWeight: FontWeight.w800)),
+              const Icon(Icons.bolt_rounded, size: 14, color: TouchlyColors.yellow),
+              TweenAnimationBuilder<int>(
+                tween: IntTween(end: balance),
+                duration: const Duration(milliseconds: 600),
+                builder: (context, v, _) => Text('$v',
+                    style: const TextStyle(color: TouchlyColors.yellow, fontSize: 13, fontWeight: FontWeight.w900)),
+              ),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        if (themes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              const Text('✨', style: TextStyle(fontSize: 20)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Encore quelques points et de nouveaux univers s\'ouvriront à toi !'
+                  '${nextPrice != null && nextPrice! > balance ? ' Plus que ${nextPrice! - balance} pts.' : ''}',
+                  style: const TextStyle(color: TouchlyColors.white, fontSize: 13, height: 1.4, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ]),
+          )
+        else
+          for (final t in themes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                ThemeThumb(theme: t, size: 40, radius: 12),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Row(children: [
+                    Flexible(
+                      child: Text(t.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: TouchlyColors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+                    ),
+                    if (t.isAdult) ...[const SizedBox(width: 6), const AdultBadge()],
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                UnlockButton(
+                  title: 'Débloquer',
+                  price: t.pointPrice,
+                  state: busyId == t.id ? UnlockButtonState.busy : UnlockButtonState.available,
+                  onTap: () => onUnlock(t),
+                ),
+              ]),
+            ),
       ]),
-    ]);
+    );
+  }
+}
+
+/// Invitation (remplace « Petit souci de stock ») : finir la partie
+/// rapporte des points, et les points ouvrent de nouveaux thèmes.
+/// Renvoie true pour lancer la partie.
+Future<bool> showMixRewardInvite(
+  BuildContext context, {
+  required int questionCount,
+  required int balance,
+  required List<AppTheme> affordableThemes,
+  int? nextPrice,
+}) async {
+  final res = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [TouchlyColors.violet.withOpacity(0.55), TouchlyColors.surface],
+          ),
+          border: Border.all(color: TouchlyColors.yellow.withOpacity(0.45)),
+          boxShadow: [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.2), blurRadius: 30)],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const _GiftBurst(),
+          const SizedBox(height: 10),
+          const Text('ET SI TA PROCHAINE PARTIE TE RAPPORTAIT DE NOUVEAUX UNIVERS ?',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, height: 1.2, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
+          const SizedBox(height: 10),
+          const Text(
+            'Termine ta partie pour récupérer tes points Touchly et débloquer de nouveaux thèmes dans la boutique !',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: TouchlyColors.white, fontSize: 14, height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Color.lerp(TouchlyColors.surface, TouchlyColors.yellow, 0.3),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: TouchlyColors.yellow, width: 2),
+              boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.yellow, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.bolt_rounded, color: TouchlyColors.yellow, size: 18),
+              Flexible(
+                child: Text(
+                  'Jusqu\'à +${EconomyRules.pointsFullGame} pts si vous allez au bout des $questionCount questions',
+                  style: const TextStyle(color: TouchlyColors.yellow, fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          if (affordableThemes.isNotEmpty) ...[
+            Text('Avec tes $balance pts, tu peux déjà débloquer :',
+                style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+              for (final t in affordableThemes.take(3))
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text('${t.emoji} ${t.name}',
+                      style: const TextStyle(color: TouchlyColors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                ),
+            ]),
+          ] else if (nextPrice != null && nextPrice > balance)
+            Text('Prochain thème à $nextPrice pts : plus que ${nextPrice - balance} pts !',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 18),
+          YellowButton(
+            label: 'CONTINUER LA PARTIE',
+            icon: Icons.play_arrow_rounded,
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ]),
+      ),
+    ),
+  );
+  return res ?? false;
+}
+
+/// Cadeau qui rebondit, entouré de petits éclats de points.
+class _GiftBurst extends StatefulWidget {
+  const _GiftBurst();
+
+  @override
+  State<_GiftBurst> createState() => _GiftBurstState();
+}
+
+class _GiftBurstState extends State<_GiftBurst> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 120,
+      height: 76,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final t = _c.value;
+          final bounce = math.sin(t * math.pi * 2).abs();
+          return Stack(alignment: Alignment.center, children: [
+            for (var i = 0; i < 4; i++)
+              Transform.translate(
+                offset: Offset(
+                  math.cos(i * math.pi / 2 + t * math.pi * 2) * 44,
+                  math.sin(i * math.pi / 2 + t * math.pi * 2) * 22 - 4,
+                ),
+                child: Opacity(
+                  opacity: 0.5 + 0.5 * math.sin(t * math.pi * 2 + i),
+                  child: const Icon(Icons.bolt_rounded, color: TouchlyColors.yellow, size: 16),
+                ),
+              ),
+            Transform.translate(
+              offset: Offset(0, -6 * bounce),
+              child: const Text('🎁', style: TextStyle(fontSize: 44)),
+            ),
+          ]);
+        },
+      ),
+    );
   }
 }
 
@@ -469,7 +664,7 @@ class _MixHandoffViewState extends State<MixHandoffView> with SingleTickerProvid
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: TouchlyColors.yellow, fontSize: 36, fontWeight: FontWeight.w900)),
+            style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.yellow, fontSize: 36, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         Text('Joueur ${widget.nextIndex + 1} sur ${widget.total}',
             style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 13, fontWeight: FontWeight.w700)),
@@ -622,9 +817,10 @@ class MixRecapRow extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: accent.withOpacity(0.18),
+                color: Color.lerp(TouchlyColors.surface, accent, 0.3),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: accent.withOpacity(0.5)),
+                border: Border.all(color: accent, width: 2),
+                boxShadow: [BoxShadow(color: Color.lerp(accent, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 3))],
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(theme.emoji, style: const TextStyle(fontSize: 13)),
@@ -680,23 +876,13 @@ class _MixItButtonState extends State<MixItButton> with SingleTickerProviderStat
         child: Container(
           height: 64,
           width: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [TouchlyColors.yellow, TouchlyColors.yellowDeep, TouchlyColors.orange],
-            ),
-            boxShadow: [
-              BoxShadow(color: TouchlyColors.yellow.withOpacity(0.5), blurRadius: 28, offset: const Offset(0, 10)),
-            ],
-          ),
+          decoration: touchlySticker(color: TouchlyColors.yellow, radius: 32, borderWidth: 3, depth: 6),
           child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.shuffle_rounded, color: TouchlyColors.navy, size: 26),
+            Icon(Icons.shuffle_rounded, color: TouchlyColors.ink, size: 28),
             SizedBox(width: 10),
             Text('MIX IT !',
-                style: TextStyle(
-                    color: TouchlyColors.navy, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                style: TextStyle(fontFamily: TouchlyFonts.display,
+                    color: TouchlyColors.ink, fontSize: 26, letterSpacing: 1.5)),
           ]),
         ),
       ),
@@ -777,7 +963,7 @@ class _MixingViewState extends State<MixingView> with SingleTickerProviderStateM
         ),
         const SizedBox(height: 26),
         const Text('Touchly mélange les questions…',
-            style: TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+            style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         const SizedBox(height: 6),
         Text('${themes.length} thème${themes.length > 1 ? 's' : ''} dans le shaker 🍹',
             style: const TextStyle(color: TouchlyColors.textSub, fontSize: 13.5, fontWeight: FontWeight.w600)),
@@ -814,7 +1000,7 @@ class MixMessage extends StatelessWidget {
         const SizedBox(height: 14),
         Text(title,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+            style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         const SizedBox(height: 6),
         Text(subtitle,
             textAlign: TextAlign.center,

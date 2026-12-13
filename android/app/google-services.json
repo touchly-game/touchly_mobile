@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "89219040663",
+    "project_id": "touchly-88ac5",
+    "storage_bucket": "touchly-88ac5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:89219040663:android:2dccc0be1cefe7d704f0d2",
+        "android_client_info": {
+          "package_name": "shop.touchly.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9JTkfvF2z10oj-pYaapDZDpiRxk9Kc5k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

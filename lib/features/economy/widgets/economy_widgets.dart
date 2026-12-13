@@ -3,6 +3,7 @@ import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
 import 'package:touchly/features/economy/data/economy_repository.dart';
 import 'package:touchly/features/economy/economy_rules.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Pastille "⚡ 120 pts".
 class PointsBadge extends StatelessWidget {
@@ -15,24 +16,19 @@ class PointsBadge extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-        decoration: BoxDecoration(
-          color: TouchlyColors.yellow.withOpacity(0.14),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: TouchlyColors.yellow.withOpacity(0.4)),
-        ),
+        padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+        decoration: touchlySticker(color: TouchlyColors.yellow, radius: 20, depth: 3),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.bolt_rounded, color: TouchlyColors.yellow, size: 18),
-          const SizedBox(width: 3),
+          const Icon(Icons.bolt_rounded, color: TouchlyColors.ink, size: 18),
+          const SizedBox(width: 2),
           Text('$balance pts',
-              style: const TextStyle(
-                  color: TouchlyColors.yellow, fontSize: 13.5, fontWeight: FontWeight.w900)),
+              style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 15)),
           if (onTap != null) ...[
             const SizedBox(width: 6),
             Container(
-              width: 18, height: 18,
-              decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.yellow),
-              child: const Icon(Icons.add_rounded, size: 14, color: TouchlyColors.navy),
+              width: 20, height: 20,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.ink),
+              child: const Icon(Icons.add_rounded, size: 15, color: TouchlyColors.yellow),
             ),
           ],
         ]),
@@ -47,14 +43,12 @@ Future<void> showNeedThemeDialog(BuildContext context, {VoidCallback? onUnlockTh
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: TouchlyColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       title: const Row(children: [
         Text('🔒', style: TextStyle(fontSize: 22)),
         SizedBox(width: 10),
         Expanded(
           child: Text('Débloque d\'abord un thème',
-              style: TextStyle(color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+              style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         ),
       ]),
       content: Text(
@@ -67,7 +61,7 @@ Future<void> showNeedThemeDialog(BuildContext context, {VoidCallback? onUnlockTh
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Compris', style: TextStyle(color: TouchlyColors.textSub)),
+          child: const Text('Compris', style: TextStyle(color: Colors.white70)),
         ),
         if (onUnlockTheme != null)
           TextButton(
@@ -75,8 +69,7 @@ Future<void> showNeedThemeDialog(BuildContext context, {VoidCallback? onUnlockTh
               Navigator.pop(ctx);
               onUnlockTheme();
             },
-            child: const Text('Voir les thèmes',
-                style: TextStyle(color: TouchlyColors.yellow, fontWeight: FontWeight.w900)),
+            child: const Text('Voir les thèmes'),
           ),
       ],
     ),
@@ -104,16 +97,19 @@ Future<void> showUnlockResult(
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(result.message,
-              style: const TextStyle(color: TouchlyColors.white, fontWeight: FontWeight.w600)),
-          backgroundColor: TouchlyColors.surface,
+              style: const TextStyle(color: TouchlyColors.ink, fontWeight: FontWeight.w600)),
+          backgroundColor: Colors.white,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: TouchlyColors.ink, width: 2.5),
+          ),
           margin: const EdgeInsets.all(16),
           action: onBuyPoints == null
               ? null
               : SnackBarAction(
                   label: 'Acheter',
-                  textColor: TouchlyColors.yellow,
+                  textColor: TouchlyColors.cardBlue,
                   onPressed: onBuyPoints,
                 ),
         ));

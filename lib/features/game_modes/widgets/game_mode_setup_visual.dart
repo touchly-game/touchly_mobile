@@ -129,9 +129,10 @@ class SetupImage extends StatelessWidget {
           return Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: TouchlyColors.warn.withOpacity(0.12),
+              color: Color.lerp(TouchlyColors.surface, TouchlyColors.warn, 0.3),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: TouchlyColors.warn.withOpacity(0.5)),
+              border: Border.all(color: TouchlyColors.warn, width: 2),
+              boxShadow: [BoxShadow(color: Color.lerp(TouchlyColors.warn, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
             ),
             child: Text('Image manquante : $assetPath',
                 style: const TextStyle(color: TouchlyColors.white, fontSize: 12)),
@@ -268,9 +269,10 @@ class _ModeChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: mode.accent.withOpacity(0.15),
+            color: Color.lerp(TouchlyColors.surface, mode.accent, 0.3),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: mode.accent.withOpacity(0.5)),
+            border: Border.all(color: mode.accent, width: 2),
+            boxShadow: [BoxShadow(color: Color.lerp(mode.accent, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(mode.emoji, style: const TextStyle(fontSize: 14)),

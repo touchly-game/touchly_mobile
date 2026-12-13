@@ -63,7 +63,9 @@ class _ChampionshipListPageState extends State<ChampionshipListPage> {
       backgroundColor: TouchlyColors.bgDeep,
       body: TouchlyBackground(
         child: SafeArea(
-          child: Column(children: [
+          child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: Column(children: [
             const ChampionshipTopBar(title: 'Mes championnats'),
             Expanded(
               child: _loading
@@ -127,6 +129,7 @@ class _ChampionshipListPageState extends State<ChampionshipListPage> {
                 child: YellowButton(label: 'Créer un championnat', icon: Icons.add_rounded, onTap: _create),
               ),
           ]),
+              ),
         ),
       ),
     );

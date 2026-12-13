@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:touchly/core/models/game_mode.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 class GameModeCard extends StatefulWidget {
   final GameMode mode;
@@ -48,42 +50,34 @@ class _GameModeCardState extends State<GameModeCard>
           tag: 'game_mode_${mode.id}',
           child: Material(
             color: Colors.transparent,
+            // Carte du jeu : liseré blanc, rayons BD de la couleur du mode
             child: Container(
               width: double.infinity,
-              padding: EdgeInsets.all(featured ? 22 : 18),
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    mode.accent.withOpacity(featured ? 0.28 : 0.16),
-                    mode.accentDeep.withOpacity(featured ? 0.14 : 0.06),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: mode.accent.withOpacity(featured ? 0.6 : 0.3),
-                  width: featured ? 1.6 : 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: mode.accent.withOpacity(featured ? 0.25 : 0.12),
-                    blurRadius: featured ? 28 : 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: [BoxShadow(color: Color.lerp(mode.accentDeep, TouchlyColors.ink, 0.4)!, offset: const Offset(0, 6))],
               ),
-              child: Row(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: CustomPaint(
+                  painter: RaysPainter(
+                    base: mode.accent,
+                    light: Color.lerp(mode.accent, Colors.white, 0.2)!,
+                    dark: Color.lerp(mode.accent, mode.accentDeep, 0.35)!,
+                    center: const Offset(0.12, 0.5),
+                    rays: 30,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(featured ? 18 : 15),
+                    child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
-                    width: featured ? 64 : 54,
-                    height: featured ? 64 : 54,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: mode.accent.withOpacity(0.2),
-                      border: Border.all(color: mode.accent.withOpacity(0.5), width: 1.5),
-                    ),
+                    width: featured ? 66 : 56,
+                    height: featured ? 66 : 56,
+                    decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 3.5),
                     child: Center(
                       child: Text(mode.emoji, style: TextStyle(fontSize: featured ? 30 : 26)),
                     ),
@@ -96,41 +90,33 @@ class _GameModeCardState extends State<GameModeCard>
                         if (featured)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: mode.accent.withOpacity(0.22),
-                                borderRadius: BorderRadius.circular(7),
-                                border: Border.all(color: mode.accent.withOpacity(0.4), width: 1),
-                              ),
-                              child: Text('⭐ RECOMMANDÉ',
-                                  style: TextStyle(
-                                      color: mode.accent,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8)),
-                            ),
+                            child: StickerBadge(label: '⭐ RECOMMANDÉ', color: Colors.white, fontSize: 10.5, angle: -0.03),
                           ),
                         Text(mode.name,
                             style: TextStyle(
-                                color: TouchlyColors.white,
-                                fontSize: featured ? 19 : 16,
-                                fontWeight: FontWeight.w900)),
+                                fontFamily: TouchlyFonts.card,
+                                color: TouchlyColors.onColor(mode.accent),
+                                fontSize: featured ? 20 : 17,
+                                fontWeight: FontWeight.w800)),
                         const SizedBox(height: 4),
                         Text(mode.tagline,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: TouchlyColors.textSub,
-                                fontSize: 12.5,
+                                color: TouchlyColors.onColor(mode.accent),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                                 height: 1.35)),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
                   Icon(Icons.chevron_right_rounded,
-                      color: mode.accent.withOpacity(0.8), size: 26),
+                      color: TouchlyColors.onColor(mode.accent), size: 28),
                 ],
+              ),
+                  ),
+                ),
               ),
             ),
           ),

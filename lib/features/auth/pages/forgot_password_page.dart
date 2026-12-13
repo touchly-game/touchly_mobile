@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens Touchly
 // ─────────────────────────────────────────────
 const _bgLight       = Color(0xFF2979FF);
-const _yellow        = Color(0xFFFFD700);
-const _navy          = Color(0xFF0A1A4E);
+const _yellow        = Color(0xFFFBD31F);
 const _textPrimary   = Color(0xFFFFFFFF);
 const _textSub       = Color(0xFFB3C8F0);
-const _errorColor    = Color(0xFFFF5A7D);
-const _successColor  = Color(0xFF3DD68C);
+const _fieldIcon    = Color(0x8C0B1030); // icônes et indices des champs blancs
+const _successColor  = Color(0xFF5DB74A);
 // ─────────────────────────────────────────────
 
 class ForgotPasswordPage extends StatefulWidget {
@@ -60,7 +62,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF060E30)],
+            colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF050614)],
             stops: [0.0, 0.55, 1.0],
           ),
         ),
@@ -90,6 +92,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             GestureDetector(
               onTap: () => FocusScope.of(context).unfocus(),
               child: SafeArea(
+                child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.form,
                 child: Column(
                   children: [
                     // ── Back button ───────────────
@@ -113,6 +117,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ],
@@ -166,11 +171,12 @@ class _SuccessView extends StatelessWidget {
           const SizedBox(height: 32),
           const Text(
             "Email envoyé !",
-            style: TextStyle(
+            style: TextStyle(fontFamily: TouchlyFonts.card, 
               fontSize: 28,
               fontWeight: FontWeight.w900,
               color: _textPrimary,
               letterSpacing: -0.5,
+            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
             ),
           ),
           const SizedBox(height: 14),
@@ -224,9 +230,10 @@ class _FormView extends StatelessWidget {
           Container(
             width: 56, height: 56,
             decoration: BoxDecoration(
-              color: _yellow.withOpacity(0.12),
+              color: Color.lerp(TouchlyColors.surface, _yellow, 0.3),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _yellow.withOpacity(0.25), width: 1),
+              border: Border.all(color: _yellow, width: 2),
+              boxShadow: [BoxShadow(color: Color.lerp(_yellow, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
             ),
             child: const Icon(Icons.lock_reset_rounded, color: _yellow, size: 28),
           ),
@@ -234,11 +241,12 @@ class _FormView extends StatelessWidget {
 
           const Text(
             "Mot de passe oublié ?",
-            style: TextStyle(
+            style: TextStyle(fontFamily: TouchlyFonts.card, 
               fontSize: 28,
               fontWeight: FontWeight.w900,
               color: _textPrimary,
               letterSpacing: -0.5,
+            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
             ),
           ),
           const SizedBox(height: 8),
@@ -258,17 +266,10 @@ class _FormView extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.06),
+              color: TouchlyColors.surface,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                  color: Colors.white.withOpacity(0.1), width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.15),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
+              border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,30 +282,29 @@ class _FormView extends StatelessWidget {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => isLoading ? null : onSend(),
-                  cursorColor: _yellow,
+                  cursorColor: TouchlyColors.ink,
                   style: const TextStyle(
-                    color: _textPrimary,
+        color: TouchlyColors.ink,
                     fontSize: 15,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                   decoration: InputDecoration(
                     hintText: "ton@email.com",
-                    hintStyle: const TextStyle(color: _textSub, fontSize: 14),
+                    hintStyle: const TextStyle(color: _fieldIcon, fontSize: 14),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.05),
+                    fillColor: Colors.white,
                     prefixIcon: const Icon(Icons.mail_outline_rounded,
-                        color: _textSub, size: 20),
+                        color: _fieldIcon, size: 20),
                     contentPadding: const EdgeInsets.symmetric(
                         vertical: 16, horizontal: 16),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(
-                          color: Colors.white.withOpacity(0.12), width: 1),
+                      borderSide: const BorderSide(color: TouchlyColors.ink, width: 2.5),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide:
-                      const BorderSide(color: _yellow, width: 1.5),
+                      const BorderSide(color: TouchlyColors.brandYellowDeep, width: 3),
                     ),
                   ),
                 ),
@@ -332,20 +332,7 @@ class _BackBtn extends StatelessWidget {
   const _BackBtn({required this.onTap});
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      width: 40, height: 40,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: Colors.white.withOpacity(0.1), width: 1),
-      ),
-      child: const Icon(Icons.arrow_back_rounded,
-          color: _textPrimary, size: 20),
-    ),
-  );
+  Widget build(BuildContext context) => TouchlyBackButton(onTap: onTap);
 }
 
 class _FieldLabel extends StatelessWidget {
@@ -354,14 +341,15 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-      color: _textSub,
-      letterSpacing: 0.3,
-    ),
-  );
+        text,
+        style: const TextStyle(
+          fontFamily: TouchlyFonts.card,
+          fontWeight: FontWeight.w800,
+          fontSize: 14.5,
+          color: Colors.white,
+          shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
+        ),
+      );
 }
 
 class _PrimaryBtn extends StatelessWidget {
@@ -376,47 +364,11 @@ class _PrimaryBtn extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      width: double.infinity,
-      height: 56,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: isLoading
-            ? null
-            : const LinearGradient(
-            colors: [_yellow, Color(0xFFFFB300)]),
-        color: isLoading ? Colors.white.withOpacity(0.1) : null,
-        boxShadow: isLoading
-            ? null
-            : [
-          BoxShadow(
-            color: _yellow.withOpacity(0.4),
-            blurRadius: 24,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Center(
-        child: isLoading
-            ? const SizedBox(
-          width: 22, height: 22,
-          child: CircularProgressIndicator(
-              strokeWidth: 2.5, color: _textPrimary),
-        )
-            : Text(
-          label,
-          style: const TextStyle(
-            color: _navy,
-            fontSize: 16,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.2,
-          ),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => StickerButton(
+        label: label,
+        loading: isLoading,
+        onTap: isLoading ? null : onTap,
+      );
 }
 
 class _ErrorBanner extends StatelessWidget {
@@ -425,30 +377,16 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding:
-    const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-    decoration: BoxDecoration(
-      color: _errorColor.withOpacity(0.12),
-      borderRadius: BorderRadius.circular(14),
-      border:
-      Border.all(color: _errorColor.withOpacity(0.35), width: 1),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.error_outline_rounded,
-            color: _errorColor, size: 18),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            message,
-            style: const TextStyle(
-                color: _errorColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w500),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 16, depth: 3),
+        child: Row(children: [
+          const Icon(Icons.error_rounded, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
           ),
-        ),
-      ],
-    ),
-  );
+        ]),
+      );
 }

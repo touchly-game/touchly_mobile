@@ -6,6 +6,7 @@ import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
 import 'package:touchly/features/economy/data/points_purchase_service.dart';
 import 'package:touchly/features/economy/economy_rules.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Ouvre la fiche d'achat du pack de 1000 points.
 /// Renvoie le nouveau solde si l'achat a réussi.
@@ -83,32 +84,25 @@ class _BuyPointsSheetState extends State<_BuyPointsSheet> {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(24, 12, 24, 24 + MediaQuery.paddingOf(context).bottom),
-      decoration: const BoxDecoration(
-        color: TouchlyColors.sheet,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      decoration: touchlySheetDecoration(),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Container(
           width: 44, height: 5,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withOpacity(0.38),
             borderRadius: BorderRadius.circular(3),
           ),
         ),
         const SizedBox(height: 22),
         Container(
           width: 84, height: 84,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: TouchlyColors.primaryButtonGradient,
-            boxShadow: [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.45), blurRadius: 28)],
-          ),
-          child: const Icon(Icons.bolt_rounded, color: TouchlyColors.navy, size: 46),
+          decoration: touchlySticker(color: TouchlyColors.yellow, shape: BoxShape.circle, borderWidth: 3, depth: 5),
+          child: const Icon(Icons.bolt_rounded, color: TouchlyColors.ink, size: 48),
         ),
         const SizedBox(height: 16),
         Text('${EconomyRules.pointsPackAmount} points Touchly',
-            style: const TextStyle(
-                color: TouchlyColors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+            style: const TextStyle(fontFamily: TouchlyFonts.card, 
+                color: TouchlyColors.white, fontSize: 22, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         const SizedBox(height: 6),
         Text(
           'De quoi débloquer ${EconomyRules.pointsPackAmount ~/ EconomyRules.themeUnlockCost} thèmes '

@@ -16,6 +16,9 @@ class Championship {
   final DateTime? finishedAt;
   final List<ChampionshipPlayer> players;
 
+  /// Photo d'équipe (chemin dans Supabase Storage, bucket privé).
+  final String? photoPath;
+
   /// Manches (du plus ancien au plus récent). Vide si non chargées.
   final List<ChampionshipRound> rounds;
 
@@ -32,7 +35,10 @@ class Championship {
     this.finishedAt,
     this.players = const [],
     this.rounds = const [],
+    this.photoPath,
   });
+
+  bool get hasPhoto => photoPath != null && photoPath!.isNotEmpty;
 
   bool get isActive => !isFinished;
   int get nextRoundNumber => roundsPlayed + 1;
@@ -127,6 +133,7 @@ class Championship {
       finishedAt: _date(m['finished_at']),
       players: players,
       rounds: rounds,
+      photoPath: m['photo_path'] as String?,
     );
   }
 }

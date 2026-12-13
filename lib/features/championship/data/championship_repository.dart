@@ -86,7 +86,97 @@ class ChampionshipRepository {
 
   Future<void> finish(String id) => _call(() => _db.rpc('finish_championship', params: {'p_championship_id': id}));
 
-  Future<void> delete(String id) => _call(() => _db.rpc('delete_championship', params: {'p_championship_id': id}));
+  /// Supprime le championnat (et sa photo d'équipe s'il en a une).
+  Future<void> delete(String id, {String? photoPath}) async {
+    await _call(() => _db.rpc('delete_championship', params: {'p_championship_id': id}));
+    if (photoPath != null) await _removeFile(photoPath);
+  }
+
+  // ── Ajouter un joueur (payant en points) ───────────────────
+
+  /// Ajoute un participant à un championnat commencé. Déduction des points
+  /// et ajout du joueur se font dans une seule transaction côté serveur ;
+  /// [requestId] identique en cas de nouvel essai → un seul débit.
+  Future<AddPlayerResult> addPlayer(String championshipId, String name, {required String requestId}) async {
+    final res = await _call(() => _db.rpc('add_championship_player', params: {
+          'p_championship_id': championshipId,
+          'p_name': name.trim(),
+          'p_request_id': requestId,
+        }));
+    final m = Map<String, dynamic>.from(res as Map);
+    return AddPlayerResult(
+      playerId: m['player_id'] as String?,
+      balance: (m['balance'] as num?)?.toInt() ?? 0,
+      cost: (m['cost'] as num?)?.toInt() ?? 0,
+      alreadyDone: m['already_done'] == true,
+    );
+  }
+
+  // ── Photo d'équipe (Supabase Storage, bucket privé) ────────
+
+  static const photoBucket = 'championship-photos';
+  final Map<String, ({String url, DateTime expires})> _photoUrls = {};
+
+  /// Envoie la photo puis l'associe au championnat. Si l'association
+  /// échoue, le fichier envoyé est supprimé : le championnat n'est
+  /// jamais modifié à moitié. L'ancienne photo est supprimée ensuite.
+  Future<String> uploadPhoto(Championship c, Uint8List bytes, {required String contentType}) async {
+    final uid = _uid;
+    if (uid == null) throw const ChampionshipException('not_authenticated');
+    final ext = switch (contentType) { 'image/png' => 'png', 'image/webp' => 'webp', _ => 'jpg' };
+    final path = '$uid/${c.id}/${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+    try {
+      await _db.storage
+          .from(photoBucket)
+          .uploadBinary(path, bytes, fileOptions: FileOptions(contentType: contentType, upsert: false))
+          .timeout(const Duration(seconds: 40));
+    } catch (e) {
+      debugPrint('Photo — envoi : $e');
+      throw const ChampionshipException('photo_upload_failed');
+    }
+
+    try {
+      await _call(() => _db.rpc('set_championship_photo', params: {'p_championship_id': c.id, 'p_path': path}));
+    } catch (e) {
+      await _removeFile(path); // pas de fichier orphelin
+      rethrow;
+    }
+
+    final old = c.photoPath;
+    if (old != null && old != path) await _removeFile(old);
+    return path;
+  }
+
+  /// Retire la photo du championnat puis supprime le fichier.
+  Future<void> removePhoto(Championship c) async {
+    await _call(() => _db.rpc('set_championship_photo', params: {'p_championship_id': c.id, 'p_path': null}));
+    final old = c.photoPath;
+    if (old != null) await _removeFile(old);
+  }
+
+  /// URL temporaire (1 h) pour afficher une photo du bucket privé.
+  Future<String?> photoUrl(String path) async {
+    final cached = _photoUrls[path];
+    if (cached != null && cached.expires.isAfter(DateTime.now())) return cached.url;
+    try {
+      final url = await _db.storage.from(photoBucket).createSignedUrl(path, 3600).timeout(_timeout);
+      _photoUrls[path] = (url: url, expires: DateTime.now().add(const Duration(minutes: 50)));
+      return url;
+    } catch (e) {
+      debugPrint('Photo — lecture : $e');
+      return null;
+    }
+  }
+
+  Future<void> _removeFile(String path) async {
+    _photoUrls.remove(path);
+    try {
+      await _db.storage.from(photoBucket).remove([path]).timeout(_timeout);
+    } catch (e) {
+      debugPrint('Photo — suppression du fichier $path : $e');
+    }
+  }
 
   // ── Validation d'une manche ────────────────────────────────
 
@@ -178,6 +268,15 @@ class ChampionshipRepository {
   }
 }
 
+/// Résultat de l'ajout d'un joueur.
+class AddPlayerResult {
+  final String? playerId;
+  final int balance;
+  final int cost;
+  final bool alreadyDone;
+  const AddPlayerResult({this.playerId, required this.balance, required this.cost, required this.alreadyDone});
+}
+
 /// Résultat de la validation d'une manche.
 class RoundRecordResult {
   final SendOutcome outcome;
@@ -227,6 +326,10 @@ class ChampionshipException implements Exception {
     'championship_invalid_round',
     'championship_game_already_recorded',
     'championship_limit',
+    'championship_full',
+    'championship_insufficient_points',
+    'championship_invalid_photo',
+    'championship_invalid_request',
   };
 
   /// Code métier levé par les fonctions SQL (null = erreur technique).
@@ -258,6 +361,15 @@ class ChampionshipException implements Exception {
         return 'Cette partie est déjà comptée dans un championnat.';
       case 'championship_limit':
         return 'Tu as atteint le nombre maximum de championnats. Supprimes-en un ancien.';
+      case 'championship_full':
+        return 'L\'équipe est complète : 8 joueurs maximum par championnat.';
+      case 'championship_insufficient_points':
+        return 'Solde de points insuffisant : aucun point n\'a été dépensé.';
+      case 'championship_invalid_photo':
+      case 'photo_upload_failed':
+        return 'La photo n\'a pas pu être enregistrée. Ton championnat n\'a pas changé : réessaie.';
+      case 'championship_invalid_request':
+        return 'Une erreur est survenue. Réessaie.';
       case 'not_authenticated':
         return 'Connecte-toi pour utiliser les championnats.';
       default:

@@ -14,6 +14,7 @@ import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/features/game/pages/game_over_page.dart';
 import 'package:touchly/features/game/pages/game_play_page.dart';
 import 'package:touchly/features/game/widgets/end_of_round_sheet.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Saisie des joueurs, choix du mode Apéro, puis lancement de la partie.
 /// Si [catchUpRounds] > 0 (reprise de la démo), on saisit d'abord les
@@ -255,30 +256,34 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: TouchlyColors.backgroundGradient),
+      body: TouchlyBackground(
         child: SafeArea(
-          child: Column(
+          child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.reading,
+                child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 24, 4),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
                 child: Row(
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                          color: TouchlyColors.white, size: 18),
-                    ),
+                    const TouchlyBackButton(),
+                    const SizedBox(width: 12),
                     const Expanded(
                       child: Text('Qui joue ce soir ?',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: TouchlyFonts.card,
                               color: TouchlyColors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900)),
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))])),
                     ),
-                    Text('${widget.theme.emoji} ${widget.theme.name}',
-                        style: const TextStyle(
-                            color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    Flexible(
+                      child: StickerBadge(
+                        label: '${widget.theme.emoji} ${widget.theme.name}',
+                        color: Colors.white,
+                        fontSize: 11,
+                        angle: 0.03,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -293,6 +298,10 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
                     style: const TextStyle(color: TouchlyColors.textSub, fontSize: 13),
                   ),
                 ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 6, 24, 0),
+                child: _SeatingHint(),
               ),
               const SizedBox(height: 20),
               Expanded(
@@ -314,13 +323,13 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
                 child: GestureDetector(
                   onTap: _controllers.length < _maxPlayers ? _addPlayer : null,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(14),
+                      color: TouchlyColors.ink.withOpacity(0.25),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: Colors.white.withOpacity(
-                            _controllers.length < _maxPlayers ? 0.15 : 0.05),
+                        color: TouchlyColors.yellow.withOpacity(_controllers.length < _maxPlayers ? 0.9 : 0.25),
+                        width: 2.5,
                       ),
                     ),
                     child: Row(
@@ -334,11 +343,11 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
                         const SizedBox(width: 8),
                         Text('Ajouter un joueur',
                             style: TextStyle(
+                                fontFamily: TouchlyFonts.display,
                                 color: _controllers.length < _maxPlayers
                                     ? TouchlyColors.yellow
                                     : TouchlyColors.textSub.withOpacity(0.4),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800)),
+                                fontSize: 16)),
                       ],
                     ),
                   ),
@@ -365,55 +374,53 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                child: GestureDetector(
-                  onTap: _start,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    width: double.infinity,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      gradient: _canStart ? TouchlyColors.primaryButtonGradient : null,
-                      color: _canStart ? null : Colors.white.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: _canStart
-                          ? [
-                        BoxShadow(
-                            color: TouchlyColors.yellow.withOpacity(0.4),
-                            blurRadius: 26,
-                            offset: const Offset(0, 8)),
-                      ]
-                          : null,
-                    ),
-                    child: Center(
-                      child: _startingCatchUp || _creatingChampionship
-                          ? const SizedBox(
-                        width: 22, height: 22,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: TouchlyColors.yellow),
-                      )
-                          : Text(
-                          widget.startLabel ??
-                              (widget.catchUpRounds > 0
-                                  ? '🔁  Rattraper les manches démo'
-                                  : _offerChampionship && _newChampionship != null
-                                      ? '🏆  Lancer la manche 1'
-                                      : '🚀  Lancer la partie'),
-                          style: TextStyle(
-                              color: _canStart
-                                  ? TouchlyColors.navy
-                                  : TouchlyColors.textSub.withOpacity(0.5),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900)),
-                    ),
-                  ),
+                child: StickerButton(
+                  label: widget.startLabel ??
+                      (widget.catchUpRounds > 0
+                          ? 'Rattraper les manches démo'
+                          : _offerChampionship && _newChampionship != null
+                              ? 'Lancer la manche 1'
+                              : 'Lancer la partie'),
+                  icon: widget.catchUpRounds > 0
+                      ? Icons.replay_rounded
+                      : (_offerChampionship && _newChampionship != null
+                          ? Icons.emoji_events_rounded
+                          : Icons.rocket_launch_rounded),
+                  height: 58,
+                  loading: _startingCatchUp || _creatingChampionship,
+                  onTap: _canStart ? _start : null,
                 ),
               ),
             ],
           ),
+              ),
         ),
       ),
     );
   }
+}
+
+/// Rappel : l'ordre de saisie = l'ordre autour de la table (sert à
+/// trouver les voisins de gauche et de droite pour les cartes Chance).
+class _SeatingHint extends StatelessWidget {
+  const _SeatingHint();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+        decoration: touchlySticker(color: Colors.white, radius: 16, depth: 3),
+        child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('🔃', style: TextStyle(fontSize: 15)),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Saisis les joueurs dans l\'ordre où ils sont assis, en tournant dans le sens des '
+              'aiguilles d\'une montre : l\'appli saura qui est à gauche et à droite de chacun.',
+              style: TextStyle(color: TouchlyColors.ink, fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _PlayerInputTile extends StatelessWidget {
@@ -439,25 +446,17 @@ class _PlayerInputTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.06),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withOpacity(0.3), width: 1),
-        ),
+        decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3.5),
         child: Row(
           children: [
             Container(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: color.withOpacity(0.2),
-                border: Border.all(color: color.withOpacity(0.5), width: 1.5),
-              ),
+              decoration: touchlySticker(color: color, shape: BoxShape.circle, borderWidth: 2, depth: 2),
               child: Center(
                 child: Text('${index + 1}',
                     style: TextStyle(
-                        color: color, fontWeight: FontWeight.w900, fontSize: 15)),
+                        fontFamily: TouchlyFonts.display, color: TouchlyColors.onColor(color), fontSize: 17)),
               ),
             ),
             const SizedBox(width: 12),
@@ -465,14 +464,16 @@ class _PlayerInputTile extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 onChanged: (_) => onChanged(),
+                cursorColor: TouchlyColors.ink,
                 style: const TextStyle(
-                    color: TouchlyColors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700),
+                    fontFamily: TouchlyFonts.card,
+                    color: TouchlyColors.ink,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   hintText: 'Nom du joueur ${index + 1}',
-                  hintStyle: TextStyle(color: TouchlyColors.textSub.withOpacity(0.5)),
+                  hintStyle: TextStyle(color: TouchlyColors.ink.withOpacity(0.35), fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -480,7 +481,7 @@ class _PlayerInputTile extends StatelessWidget {
               GestureDetector(
                 onTap: onRemove,
                 child: Icon(Icons.close_rounded,
-                    color: TouchlyColors.textSub.withOpacity(0.6), size: 18),
+                    color: TouchlyColors.ink.withOpacity(0.5), size: 20),
               ),
           ],
         ),
@@ -502,12 +503,10 @@ class _AperoToggle extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(
-          color: value ? TouchlyColors.amber.withOpacity(0.16) : Colors.white.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: value ? TouchlyColors.amber.withOpacity(0.6) : Colors.white.withOpacity(0.12),
-          ),
+        decoration: touchlySticker(
+          color: value ? TouchlyColors.yellow : Colors.white,
+          radius: 18,
+          depth: value ? 2 : 3.5,
         ),
         child: Row(children: [
           const Text('🍻', style: TextStyle(fontSize: 22)),
@@ -515,17 +514,17 @@ class _AperoToggle extends StatelessWidget {
           const Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Mode Apéro',
-                  style: TextStyle(color: TouchlyColors.white, fontSize: 14.5, fontWeight: FontWeight.w900)),
+                  style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
               SizedBox(height: 2),
               Text('Le gagnant de chaque manche distribue une gorgée',
-                  style: TextStyle(color: TouchlyColors.textSub, fontSize: 11.5)),
+                  style: TextStyle(color: TouchlyColors.ink, fontSize: 12)),
             ]),
           ),
           Switch(
             value: value,
             onChanged: onChanged,
-            activeColor: TouchlyColors.navy,
-            activeTrackColor: TouchlyColors.amber,
+            activeColor: TouchlyColors.yellow,
+            activeTrackColor: TouchlyColors.ink,
           ),
         ]),
       ),

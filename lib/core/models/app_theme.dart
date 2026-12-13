@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/features/economy/economy_rules.dart';
 
 /// Thème de questions (table `themes`).
@@ -17,6 +18,10 @@ class AppTheme {
   /// 1, 2, 3 = thèmes offerts au départ (voir SQL `grant_starter_pack`).
   final int? starterRank;
 
+  /// Contenu réservé aux adultes (thème Spicy) : confirmation 18+ exigée
+  /// avant le premier accès (voir `AdultContentGate`).
+  final bool isAdult;
+
   const AppTheme({
     required this.id,
     required this.name,
@@ -26,6 +31,7 @@ class AppTheme {
     this.accentColor,
     this.pointPrice = EconomyRules.themeUnlockCost,
     this.starterRank,
+    this.isAdult = false,
   });
 
   factory AppTheme.fromMap(Map<String, dynamic> m) => AppTheme(
@@ -37,12 +43,14 @@ class AppTheme {
         accentColor: _parseColor(m['accent_color'] as String?),
         pointPrice: (m['point_price'] as num?)?.toInt() ?? EconomyRules.themeUnlockCost,
         starterRank: (m['starter_rank'] as num?)?.toInt(),
+        isAdult: m['is_adult'] == true,
       );
 
   static Color? _parseColor(String? hex) {
     if (hex == null || hex.trim().isEmpty) return null;
     final value = int.tryParse(hex.trim().replaceFirst('#', ''), radix: 16);
     if (value == null) return null;
-    return Color(hex.trim().length <= 7 ? 0xFF000000 | value : value);
+    // Les accents saisis en base sont ramenés sur la charte Touchly.
+    return TouchlyColors.toBrand(value);
   }
 }

@@ -1,28 +1,31 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:touchly/core/services/demo_theme_memory.dart';
 import 'package:touchly/features/home/pages/home_page.dart';
 import 'package:touchly/features/auth/pages/login_page.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/core/config/app_links.dart';
+import 'package:touchly/features/legal/terms_page.dart';
+import 'package:touchly/features/auth/widgets/check_email_card.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens Touchly
 // ─────────────────────────────────────────────
-const _bgDark        = Color(0xFF0A2A6E);
 const _bgLight       = Color(0xFF2979FF);
-const _surfaceBorder = Color(0xFF1A4DB5);
-const _yellow        = Color(0xFFFFD700);
-const _navy          = Color(0xFF0A1A4E);
+const _yellow        = Color(0xFFFBD31F);
 const _textPrimary   = Color(0xFFFFFFFF);
 const _textSub       = Color(0xFFB3C8F0);
-const _errorColor    = Color(0xFFFF5A7D);
-const _successColor  = Color(0xFF3DD68C);
+const _fieldIcon    = Color(0x8C0B1030); // icônes et indices des champs blancs
+const _errorColor    = Color(0xFFFF7A66);
+const _successColor  = Color(0xFF5DB74A);
 // ─────────────────────────────────────────────
 
+/// Inscription libre : prénom, nom, e-mail, mot de passe.
+/// (Le code de la boîte Touchly s'active sur touchly.shop, pas dans l'appli.)
 class RegisterPage extends StatefulWidget {
-  /// Code pré-rempli depuis ActivationCodePage — verrouille le champ
-  final String? prefillCode;
-  const RegisterPage({super.key, this.prefillCode});
+  const RegisterPage({super.key});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -35,13 +38,11 @@ class _RegisterPageState extends State<RegisterPage>
   final emailController           = TextEditingController();
   final passwordController        = TextEditingController();
   final confirmPasswordController = TextEditingController();
-  final uniqueCodeController      = TextEditingController();
   final supabase                  = Supabase.instance.client;
 
   final _firstNameFocus = FocusNode();
   final _lastNameFocus  = FocusNode();
   final _emailFocus     = FocusNode();
-  final _codeFocus      = FocusNode();
   final _passwordFocus  = FocusNode();
   final _confirmFocus   = FocusNode();
 
@@ -50,10 +51,12 @@ class _RegisterPageState extends State<RegisterPage>
   bool _obscureConfirm = true;
   String? errorMessage;
 
+  /// Adresse en attente de confirmation (affiche « Vérifie ta boîte mail »).
+  String? _pendingEmail;
+
   late final AnimationController _btnCtrl;
   late final Animation<double>   _btnScale;
 
-  bool get _codeIsLocked => widget.prefillCode != null;
 
   int get _passwordStrength {
     final p = passwordController.text;
@@ -79,7 +82,7 @@ class _RegisterPageState extends State<RegisterPage>
   Color get _strengthColor {
     switch (_passwordStrength) {
       case 1: return _errorColor;
-      case 2: return const Color(0xFFFFB300);
+      case 2: return const Color(0xFFE2B60E);
       case 3: return _successColor;
       default: return _successColor;
     }
@@ -101,11 +104,6 @@ class _RegisterPageState extends State<RegisterPage>
       CurvedAnimation(parent: _btnCtrl, curve: Curves.easeOut),
     );
 
-    // Pré-remplir le code si fourni depuis ActivationCodePage
-    if (widget.prefillCode != null) {
-      uniqueCodeController.text = widget.prefillCode!;
-    }
-
     passwordController.addListener(() => setState(() {}));
     confirmPasswordController.addListener(() => setState(() {}));
   }
@@ -117,11 +115,9 @@ class _RegisterPageState extends State<RegisterPage>
     emailController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
-    uniqueCodeController.dispose();
     _firstNameFocus.dispose();
     _lastNameFocus.dispose();
     _emailFocus.dispose();
-    _codeFocus.dispose();
     _passwordFocus.dispose();
     _confirmFocus.dispose();
     _btnCtrl.dispose();
@@ -131,8 +127,6 @@ class _RegisterPageState extends State<RegisterPage>
   Future<void> createAccount() async {
     setState(() { errorMessage = null; isLoading = true; });
     try {
-      final activationCode = uniqueCodeController.text.trim();
-
       if (firstNameController.text.trim().isEmpty) {
         throw Exception('Saisis ton prénom.');
       }
@@ -142,9 +136,6 @@ class _RegisterPageState extends State<RegisterPage>
       if (emailController.text.trim().isEmpty) {
         throw Exception('Saisis ton adresse email.');
       }
-      if (activationCode.isEmpty) {
-        throw Exception("Saisis le code unique de ta boîte.");
-      }
       if (passwordController.text.length < 6) {
         throw Exception("Le mot de passe doit contenir au moins 6 caractères.");
       }
@@ -152,26 +143,16 @@ class _RegisterPageState extends State<RegisterPage>
         throw Exception("Les mots de passe ne correspondent pas.");
       }
 
-      // Vérification du code (fonction sécurisée : la table des codes
-      // n'est plus lisible depuis l'app).
-      final codeOk = await supabase.rpc(
-        'check_activation_code',
-        params: {'p_code': activationCode},
-      );
-      if (codeOk != true) {
-        throw Exception("Code d'activation invalide ou déjà utilisé.");
-      }
-
-      // Le profil (app_users) est créé et le code consommé côté serveur
-      // au moment de l'inscription (trigger SQL), même si la confirmation
-      // par email est activée.
+      // Le profil (app_users) est créé côté serveur à l'inscription
+      // (trigger SQL), même si la confirmation par email est activée.
       final authRes = await supabase.auth.signUp(
         email:    emailController.text.trim(),
         password: passwordController.text,
+        // Après le clic dans l'e-mail : page « Adresse confirmée » du site
+        emailRedirectTo: AppLinks.emailConfirmed,
         data: {
-          'first_name':      firstNameController.text.trim(),
-          'last_name':       lastNameController.text.trim(),
-          'activation_code': activationCode.toUpperCase(),
+          'first_name': firstNameController.text.trim(),
+          'last_name':  lastNameController.text.trim(),
         },
       );
       if (authRes.user == null) throw Exception("Impossible de créer le compte.");
@@ -179,8 +160,7 @@ class _RegisterPageState extends State<RegisterPage>
       if (authRes.session == null) {
         // Confirmation par email activée : pas encore de session.
         if (!mounted) return;
-        setState(() => errorMessage =
-            'Compte créé ! Confirme ton adresse via l\'email reçu, puis connecte-toi.');
+        setState(() => _pendingEmail = emailController.text.trim());
         return;
       }
 
@@ -210,8 +190,8 @@ class _RegisterPageState extends State<RegisterPage>
     if (m.contains('already registered') || m.contains('already been registered')) {
       return 'Un compte existe déjà avec cet email.';
     }
-    if (m.contains('database error') || m.contains('activation_code')) {
-      return "Code d'activation invalide ou déjà utilisé.";
+    if (m.contains('database error')) {
+      return 'Inscription impossible pour le moment. Réessaie dans un instant.';
     }
     if (m.contains('password')) return 'Mot de passe trop faible (6 caractères minimum).';
     if (m.contains('email')) return 'Adresse email invalide.';
@@ -228,7 +208,7 @@ class _RegisterPageState extends State<RegisterPage>
           gradient: LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF060E30)],
+            colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF050614)],
             stops: [0.0, 0.55, 1.0],
           ),
         ),
@@ -245,6 +225,8 @@ class _RegisterPageState extends State<RegisterPage>
             GestureDetector(
               onTap: () => FocusScope.of(context).unfocus(),
               child: SafeArea(
+                child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.form,
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -259,11 +241,12 @@ class _RegisterPageState extends State<RegisterPage>
 
                       const Text(
                         "Rejoins l'aventure !",
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: TouchlyFonts.card, 
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                           color: _textPrimary,
                           letterSpacing: -0.5,
+                        shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -274,20 +257,22 @@ class _RegisterPageState extends State<RegisterPage>
                       const SizedBox(height: 32),
 
                       // ── Formulaire ─────────────────────
-                      Container(
+                      _pendingEmail != null
+                          ? CheckEmailCard(
+                              email: _pendingEmail!,
+                              onLogin: () => Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(builder: (_) => const LoginPage()),
+                              ),
+                              onEditEmail: () => setState(() => _pendingEmail = null),
+                            )
+                          : Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.07),
+                          color: TouchlyColors.surface,
                           borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                              color: Colors.white.withOpacity(0.12), width: 1),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
+                          boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
+                          border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,160 +341,7 @@ class _RegisterPageState extends State<RegisterPage>
                               keyboardType: TextInputType.emailAddress,
                               prefixIcon: Icons.mail_outline_rounded,
                               textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _codeIsLocked
-                                  ? _passwordFocus.requestFocus()
-                                  : _codeFocus.requestFocus(),
-                            ),
-
-                            const SizedBox(height: 28),
-
-                            // ── Section 2 : Code d'activation ─
-                            _SectionHeader(
-                              label: "Code d'activation",
-                              icon: Icons.qr_code_rounded,
-                              color: _yellow,
-                            ),
-                            const SizedBox(height: 10),
-
-                            // Bannière différente selon état du code
-                            if (_codeIsLocked)
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                    vertical: 10, horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: _successColor.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                      color: _successColor.withOpacity(0.3),
-                                      width: 1),
-                                ),
-                                child: Row(
-                                  children: const [
-                                    Icon(Icons.check_circle_rounded,
-                                        color: _successColor, size: 16),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        "Code validé — ton accès est confirmé !",
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: _successColor,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                    vertical: 10, horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: _yellow.withOpacity(0.08),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                      color: _yellow.withOpacity(0.25),
-                                      width: 1),
-                                ),
-                                child: Row(
-                                  children: const [
-                                    Icon(Icons.info_outline_rounded,
-                                        color: _yellow, size: 16),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        "Retrouve ce code sous le QR Code de ta boîte Touchly",
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: _textSub,
-                                            height: 1.4),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                            const SizedBox(height: 12),
-                            const _TLabel("Code unique"),
-                            const SizedBox(height: 6),
-
-                            // Champ code — verrouillé si pré-rempli
-                            TextField(
-                              controller: uniqueCodeController,
-                              focusNode: _codeFocus,
-                              readOnly: _codeIsLocked,
-                              textCapitalization:
-                              TextCapitalization.characters,
-                              textInputAction: _codeIsLocked
-                                  ? TextInputAction.done
-                                  : TextInputAction.next,
-                              onSubmitted: (_) =>
-                                  _passwordFocus.requestFocus(),
-                              inputFormatters: _codeIsLocked
-                                  ? []
-                                  : [
-                                TextInputFormatter.withFunction(
-                                        (old, n) => n.copyWith(
-                                        text: n.text.toUpperCase())),
-                              ],
-                              style: TextStyle(
-                                color: _codeIsLocked
-                                    ? _successColor
-                                    : _textPrimary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: _codeIsLocked ? 2 : 0,
-                              ),
-                              cursorColor: _yellow,
-                              decoration: InputDecoration(
-                                hintText: 'ABCD-1234',
-                                hintStyle: const TextStyle(
-                                    color: _textSub, fontSize: 14),
-                                filled: true,
-                                fillColor: _codeIsLocked
-                                    ? _successColor.withOpacity(0.07)
-                                    : _bgDark,
-                                prefixIcon: Icon(
-                                  _codeIsLocked
-                                      ? Icons.check_circle_rounded
-                                      : Icons.key_outlined,
-                                  color: _codeIsLocked
-                                      ? _successColor
-                                      : _textSub,
-                                  size: 20,
-                                ),
-                                suffixIcon: _codeIsLocked
-                                    ? const Padding(
-                                  padding: EdgeInsets.only(right: 12),
-                                  child: Icon(Icons.lock_rounded,
-                                      color: _successColor, size: 18),
-                                )
-                                    : null,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 16, horizontal: 16),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: BorderSide(
-                                    color: _codeIsLocked
-                                        ? _successColor.withOpacity(0.4)
-                                        : _surfaceBorder,
-                                    width: _codeIsLocked ? 1.5 : 1,
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: BorderSide(
-                                    color: _codeIsLocked
-                                        ? _successColor
-                                        : _yellow,
-                                    width: 1.5,
-                                  ),
-                                ),
-                              ),
+                              onSubmitted: (_) => _passwordFocus.requestFocus(),
                             ),
 
                             const SizedBox(height: 28),
@@ -537,7 +369,7 @@ class _RegisterPageState extends State<RegisterPage>
                                   _obscurePass
                                       ? Icons.visibility_off_outlined
                                       : Icons.visibility_outlined,
-                                  color: _textSub,
+                                  color: _fieldIcon,
                                   size: 20,
                                 ),
                                 onPressed: () =>
@@ -585,7 +417,7 @@ class _RegisterPageState extends State<RegisterPage>
                                       _obscureConfirm
                                           ? Icons.visibility_off_outlined
                                           : Icons.visibility_outlined,
-                                      color: _textSub,
+                                      color: _fieldIcon,
                                       size: 20,
                                     ),
                                     onPressed: () => setState(() =>
@@ -608,6 +440,37 @@ class _RegisterPageState extends State<RegisterPage>
                               btnCtrl: _btnCtrl,
                               btnScale: _btnScale,
                               onTap: isLoading ? null : createAccount,
+                            ),
+                            const SizedBox(height: 14),
+                            // Information légale (RGPD) avec liens cliquables
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              children: [
+                                const Text('En créant ton compte, tu acceptes les ',
+                                    style: TextStyle(color: _textSub, fontSize: 12.5)),
+                                GestureDetector(
+                                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TermsPage())),
+                                  child: const Text("conditions d'utilisation",
+                                      style: TextStyle(
+                                          color: _yellow,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: _yellow)),
+                                ),
+                                const Text(' et la ', style: TextStyle(color: _textSub, fontSize: 12.5)),
+                                GestureDetector(
+                                  onTap: () => AppLinks.open(context, AppLinks.privacyPolicy),
+                                  child: const Text('politique de confidentialité',
+                                      style: TextStyle(
+                                          color: _yellow,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: _yellow)),
+                                ),
+                                const Text('.', style: TextStyle(color: _textSub, fontSize: 12.5)),
+                              ],
                             ),
                           ],
                         ),
@@ -644,6 +507,7 @@ class _RegisterPageState extends State<RegisterPage>
                     ],
                   ),
                 ),
+              ),
               ),
             ),
           ],
@@ -727,14 +591,18 @@ class _SectionHeader extends StatelessWidget {
 class _TLabel extends StatelessWidget {
   final String text;
   const _TLabel(this.text);
+
   @override
   Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 13, fontWeight: FontWeight.w600,
-      color: _textSub, letterSpacing: 0.3,
-    ),
-  );
+        text,
+        style: const TextStyle(
+          fontFamily: TouchlyFonts.card,
+          fontWeight: FontWeight.w800,
+          fontSize: 14.5,
+          color: Colors.white,
+          shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
+        ),
+      );
 }
 
 class _TField extends StatelessWidget {
@@ -769,24 +637,24 @@ class _TField extends StatelessWidget {
     textInputAction: textInputAction,
     onSubmitted: onSubmitted,
     style: const TextStyle(
-        color: _textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
-    cursorColor: _yellow,
+        color: TouchlyColors.ink, fontSize: 15, fontWeight: FontWeight.w600),
+    cursorColor: TouchlyColors.ink,
     decoration: InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: _textSub, fontSize: 14),
+      hintStyle: const TextStyle(color: _fieldIcon, fontSize: 14),
       filled: true,
-      fillColor: _bgDark,
-      prefixIcon: Icon(prefixIcon, color: _textSub, size: 20),
+      fillColor: Colors.white,
+      prefixIcon: Icon(prefixIcon, color: _fieldIcon, size: 20),
       suffixIcon: suffix,
       contentPadding:
       const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: _surfaceBorder, width: 1),
+        borderSide: const BorderSide(color: TouchlyColors.ink, width: 2.5),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: _yellow, width: 1.5),
+        borderSide: const BorderSide(color: TouchlyColors.brandYellowDeep, width: 3),
       ),
     ),
   );
@@ -844,42 +712,12 @@ class _AnimatedButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => ScaleTransition(
-    scale: btnScale,
-    child: GestureDetector(
-      onTapDown: (_) => btnCtrl.forward(),
-      onTapUp: (_) { btnCtrl.reverse(); onTap?.call(); },
-      onTapCancel: () => btnCtrl.reverse(),
-      child: Container(
-        width: double.infinity, height: 56,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: isLoading
-              ? null
-              : const LinearGradient(
-              colors: [_yellow, Color(0xFFFFB300)]),
-          color: isLoading ? _surfaceBorder : null,
-          boxShadow: isLoading
-              ? null
-              : [BoxShadow(
-              color: _yellow.withOpacity(0.4),
-              blurRadius: 24, offset: const Offset(0, 6))],
-        ),
-        child: Center(
-          child: isLoading
-              ? const SizedBox(
-              width: 22, height: 22,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2.5, color: _textPrimary))
-              : Text(label,
-              style: const TextStyle(
-                color: _navy, fontSize: 16,
-                fontWeight: FontWeight.w900, letterSpacing: 0.3,
-              )),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => StickerButton(
+        label: label,
+        loading: isLoading,
+        height: 58,
+        onTap: isLoading ? null : onTap,
+      );
 }
 
 class _ErrorBanner extends StatelessWidget {
@@ -888,26 +726,16 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-    decoration: BoxDecoration(
-      color: _errorColor.withOpacity(0.15),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _errorColor.withOpacity(0.4), width: 1),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.error_outline_rounded,
-            color: _errorColor, size: 18),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(message,
-              style: const TextStyle(
-                  color: _errorColor,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500)),
-        ),
-      ],
-    ),
-  );
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 16, depth: 3),
+        child: Row(children: [
+          const Icon(Icons.error_rounded, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      );
 }

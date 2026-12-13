@@ -86,6 +86,20 @@ class EconomyRepository {
     }
   }
 
+  // ── Contenu 18+ ────────────────────────────────────────────
+
+  /// Le compte a-t-il déclaré être majeur ? (liée au compte, côté serveur)
+  Future<bool> fetchAdultConfirmation() async {
+    if (!_signedIn) return false;
+    final res = await _db.rpc('get_adult_confirmation');
+    return res == true;
+  }
+
+  /// Enregistre la déclaration de majorité sur le compte.
+  Future<void> confirmAdultContent() async {
+    await _db.rpc('confirm_adult_content');
+  }
+
   // ── Déblocages ─────────────────────────────────────────────
 
   Future<UnlockResult> unlockTheme(String themeId) =>
@@ -118,6 +132,24 @@ class EconomyRepository {
     }
   }
 
+  /// Démarre une partie Touchly Mix : le serveur calcule le nombre de
+  /// questions prévues à partir de TOUS les thèmes du mix (points
+  /// proportionnels aux questions jouées).
+  Future<MixSessionStart?> startMixGameSession(List<String> themeIds) async {
+    if (!_signedIn) return null;
+    try {
+      final res = await _db.rpc('start_mix_game_session', params: {'p_theme_ids': themeIds});
+      final map = Map<String, dynamic>.from(res as Map);
+      return MixSessionStart(
+        sessionId: map['session_id'] as String,
+        target: (map['target'] as num).toInt(),
+      );
+    } catch (e) {
+      debugPrint('start_mix_game_session: $e');
+      return null;
+    }
+  }
+
   /// Termine la partie : le serveur calcule et crédite les points.
   Future<GameReward?> finishGameSession(
     String sessionId, {
@@ -138,6 +170,15 @@ class EconomyRepository {
       return null;
     }
   }
+}
+
+/// Partie Mix démarrée côté serveur.
+class MixSessionStart {
+  final String sessionId;
+
+  /// Nombre de questions prévues (figé par le serveur).
+  final int target;
+  const MixSessionStart({required this.sessionId, required this.target});
 }
 
 /// Points crédités à la fin d'une partie.
@@ -170,6 +211,7 @@ enum UnlockError {
   alreadyOwned,
   notOwned,
   themeNotFound,
+  adultConfirmationRequired,
   network,
 }
 
@@ -206,6 +248,8 @@ class UnlockResult {
         return UnlockError.notOwned;
       case 'theme_not_found':
         return UnlockError.themeNotFound;
+      case 'adult_confirmation_required':
+        return UnlockError.adultConfirmationRequired;
       default:
         return UnlockError.network;
     }
@@ -234,6 +278,8 @@ class UnlockResult {
         return 'Débloque ce thème avant d\'ajouter des questions.';
       case UnlockError.themeNotFound:
         return 'Ce thème n\'est plus disponible.';
+      case UnlockError.adultConfirmationRequired:
+        return 'Ce thème est réservé aux adultes : confirme d\'abord avoir 18 ans ou plus.';
       case UnlockError.network:
         return 'Connexion impossible. Réessaie dans un instant.';
     }

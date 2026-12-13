@@ -15,7 +15,7 @@
 		<key>CFBundleInfoDictionaryVersion</key>
 		<string>6.0</string>
 		<key>CFBundleName</key>
-		<string>touchly</string>
+		<string>Touchly</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
@@ -75,7 +75,15 @@
 				</array>
 			</dict>
 		</array>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>NSCameraUsageDescription</key>
+		<string>Touchly utilise l'appareil photo pour la photo d'équipe de ton championnat.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Touchly accède à tes photos pour choisir la photo d'équipe de ton championnat.</string>
 	</dict>
 </plist>

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:touchly/core/models/app_theme.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 // ─────────────────────────────────────────────
 //  Briques d'interface partagées Touchly
 // ─────────────────────────────────────────────
 
-/// Fond dégradé bleu Touchly + halos décoratifs.
+/// Fond Touchly : dégradé bleu → nuit + trames de points façon BD
+/// dans les coins (comme l'écran d'accueil).
 class TouchlyBackground extends StatelessWidget {
   final Widget child;
   const TouchlyBackground({super.key, required this.child});
@@ -21,13 +23,8 @@ class TouchlyBackground extends StatelessWidget {
       height: double.infinity,
       decoration: const BoxDecoration(gradient: TouchlyColors.backgroundGradient),
       child: Stack(children: [
-        Positioned(
-          top: -70, right: -50,
-          child: _Blob(size: 240, color: TouchlyColors.yellow.withOpacity(0.08)),
-        ),
-        Positioned(
-          bottom: 120, left: -70,
-          child: _Blob(size: 200, color: TouchlyColors.bgLight.withOpacity(0.14)),
+        const Positioned.fill(
+          child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: HalftonePainter()))),
         ),
         Positioned.fill(child: child),
       ]),
@@ -35,19 +32,359 @@ class TouchlyBackground extends StatelessWidget {
   }
 }
 
-class _Blob extends StatelessWidget {
-  final double size;
-  final Color color;
-  const _Blob({required this.size, required this.color});
+/// Trames de points (demi-teintes BD) qui partent des coins haut-gauche
+/// et bas-droit. Dessinées une seule fois.
+class HalftonePainter extends CustomPainter {
+  final double opacity;
+  const HalftonePainter({this.opacity = 0.06});
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withOpacity(opacity);
+    const step = 14.0;
+    final corners = [Offset.zero, Offset(size.width, size.height)];
+    final reach = size.width * 0.6;
+    for (var y = step / 2; y < size.height; y += step) {
+      for (var x = step / 2; x < size.width; x += step) {
+        var k = 0.0;
+        for (final c in corners) {
+          k = math.max(k, 1 - (Offset(x, y) - c).distance / reach);
+        }
+        if (k <= 0) continue;
+        canvas.drawCircle(Offset(x, y), 3.2 * k, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(HalftonePainter old) => old.opacity != opacity;
+}
+
+/// Rayons BD qui partent du centre, comme le fond des cartes du jeu
+/// physique (cartes question et cartes réponse A / B / C).
+class RaysPainter extends CustomPainter {
+  final Color base;
+  final Color light;
+  final Color dark;
+  final int rays;
+  final double turn; // rotation 0 → 1
+  final Offset center; // en fraction de la taille (0.5, 0.5 = centre)
+
+  const RaysPainter({
+    required this.base,
+    required this.light,
+    required this.dark,
+    this.rays = 36,
+    this.turn = 0,
+    this.center = const Offset(0.5, 0.5),
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = base);
+    final c = Offset(size.width * center.dx, size.height * center.dy);
+    final r = size.longestSide * 1.2;
+    final step = 2 * math.pi / rays;
+    final pLight = Paint()..color = light;
+    final pDark = Paint()..color = dark;
+    for (var i = 0; i < rays; i++) {
+      // Largeurs irrégulières : l'aspect « dessiné à la main » des cartes.
+      final a = i * step + turn * 2 * math.pi;
+      final w = step * (0.18 + 0.22 * ((i * 7) % 5) / 4);
+      final path = Path()
+        ..moveTo(c.dx, c.dy)
+        ..lineTo(c.dx + math.cos(a - w / 2) * r, c.dy + math.sin(a - w / 2) * r)
+        ..lineTo(c.dx + math.cos(a + w / 2) * r, c.dy + math.sin(a + w / 2) * r)
+        ..close();
+      canvas.drawPath(path, i.isEven ? pLight : pDark);
+    }
+  }
+
+  @override
+  bool shouldRepaint(RaysPainter old) =>
+      old.base != base || old.light != light || old.dark != dark || old.turn != turn || old.center != center;
+}
+
+/// Décoration « autocollant » : fond, contour franc, ombre pleine décalée.
+BoxDecoration touchlySticker({
+  Color? color,
+  Gradient? gradient,
+  Color border = TouchlyColors.ink,
+  double borderWidth = 2.5,
+  double radius = 22,
+  Color shadow = TouchlyColors.ink,
+  double depth = 4,
+  BoxShape shape = BoxShape.rectangle,
+}) {
+  return BoxDecoration(
+    color: gradient == null ? color : null,
+    gradient: gradient,
+    shape: shape,
+    borderRadius: shape == BoxShape.circle ? null : BorderRadius.circular(radius),
+    border: Border.all(color: border, width: borderWidth),
+    boxShadow: depth <= 0 ? null : [BoxShadow(color: shadow, offset: Offset(0, depth))],
+  );
+}
+
+/// Fond des feuilles du bas : marine, coins ronds, liseré blanc.
+BoxDecoration touchlySheetDecoration({Color color = TouchlyColors.surface}) => BoxDecoration(
+      color: color,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+      border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
+    );
+
+/// Texte avec contour (titres des cartes du jeu physique : « Question 1 »).
+class StrokeText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final Color strokeColor;
+  final double strokeWidth;
+  final TextAlign textAlign;
+  final int? maxLines;
+  final bool underline;
+
+  const StrokeText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.strokeColor = Colors.white,
+    this.strokeWidth = 5,
+    this.textAlign = TextAlign.center,
+    this.maxLines,
+    this.underline = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final stroke = style.copyWith(
+      color: null,
+      foreground: Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeJoin = StrokeJoin.round
+        ..color = strokeColor,
+    );
+    final fill = underline
+        ? style.copyWith(
+            decoration: TextDecoration.underline,
+            decorationColor: style.color,
+            decorationThickness: 2.2,
+          )
+        : style;
+    return Stack(children: [
+      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: stroke),
+      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: fill),
+    ]);
+  }
+}
+
+/// Carte réponse A, B ou C du jeu physique (image), avec liseré blanc.
+class AnswerLetterCard extends StatelessWidget {
+  final String letter; // 'A', 'B' ou 'C'
+  final double width;
+  final double angle;
+
+  const AnswerLetterCard({super.key, required this.letter, this.width = 44, this.angle = 0});
+
+  static Color colorOf(String letter) {
+    switch (letter) {
+      case 'A':
+        return TouchlyColors.cardRed;
+      case 'B':
+        return TouchlyColors.cardBlue;
+      default:
+        return TouchlyColors.cardGreen;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = width * 1.43;
+    return Transform.rotate(
+      angle: angle,
+      child: Container(
+        width: width,
+        height: h,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(width * 0.16),
+          boxShadow: const [BoxShadow(color: Color(0x99000000), offset: Offset(0, 3))],
         ),
-      );
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(width * 0.13),
+          child: Image.asset(
+            'lib/assets/images/cards/card_${letter.toLowerCase()}.png',
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            semanticLabel: 'Carte $letter',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Petite étiquette « autocollant » (badges, compteurs…).
+class StickerBadge extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final Color color;
+  final Color? textColor;
+  final double fontSize;
+  final double angle;
+
+  const StickerBadge({
+    super.key,
+    required this.label,
+    this.icon,
+    this.color = TouchlyColors.brandYellow,
+    this.textColor,
+    this.fontSize = 12,
+    this.angle = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = textColor ?? TouchlyColors.onColor(color);
+    return Transform.rotate(
+      angle: angle,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: fontSize * 0.75, vertical: fontSize * 0.3),
+        decoration: touchlySticker(color: color, radius: 10, borderWidth: 2, depth: 2.5),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[
+            Icon(icon, size: fontSize + 3, color: fg),
+            SizedBox(width: fontSize * 0.3),
+          ],
+          Text(
+            label,
+            style: TextStyle(fontFamily: TouchlyFonts.display, fontSize: fontSize, color: fg, letterSpacing: 0.4),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Bouton « autocollant » qui s'enfonce quand on appuie.
+class StickerButton extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final Color color;
+  final Color? textColor;
+  final double height;
+  final bool loading;
+  final bool expand;
+  final ValueChanged<bool>? onPressChanged;
+
+  const StickerButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.color = TouchlyColors.brandYellow,
+    this.textColor,
+    this.height = 56,
+    this.loading = false,
+    this.expand = true,
+    this.onPressChanged,
+  });
+
+  @override
+  State<StickerButton> createState() => _StickerButtonState();
+}
+
+class _StickerButtonState extends State<StickerButton> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down == v) return;
+    setState(() => _down = v);
+    widget.onPressChanged?.call(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null && !widget.loading;
+    final h = widget.height;
+    final depth = (h * 0.085).clamp(3.0, 5.0);
+    final fg = widget.textColor ?? TouchlyColors.onColor(widget.color);
+    final down = _down && enabled;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: enabled ? (_) => _set(true) : null,
+        onTapUp: enabled
+            ? (_) {
+                _set(false);
+                HapticFeedback.selectionClick();
+                widget.onTap!();
+              }
+            : null,
+        onTapCancel: enabled ? () => _set(false) : null,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: enabled || widget.loading ? 1 : 0.45,
+          child: SizedBox(
+            height: h + depth,
+            width: widget.expand ? double.infinity : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 90),
+              margin: EdgeInsets.only(top: down ? depth : 0, bottom: down ? 0 : depth),
+              padding: EdgeInsets.symmetric(horizontal: h * 0.32),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(h / 2),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color.lerp(widget.color, Colors.white, 0.16)!, widget.color],
+                ),
+                border: Border.all(color: TouchlyColors.ink, width: 2.5),
+                boxShadow: down ? null : [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, depth))],
+              ),
+              child: widget.loading
+                  ? Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.6, color: fg),
+                      ),
+                    )
+                  : Row(
+                      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (widget.icon != null) ...[
+                          Icon(widget.icon, color: fg, size: h * 0.36),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            widget.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: TouchlyFonts.display,
+                              color: fg,
+                              fontSize: (h * 0.32).clamp(14.0, 19.0),
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Effet de pression (scale) + retour haptique léger.
@@ -125,7 +462,8 @@ class FadeSlideIn extends StatelessWidget {
   }
 }
 
-/// Carte "verre" de base.
+/// Carte de base, style « autocollant » : fond marine, contour franc,
+/// ombre pleine décalée. [tint] colore le contour et l'ombre.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -144,18 +482,28 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = tint;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: tint == null
-              ? [Colors.white.withOpacity(0.10), Colors.white.withOpacity(0.04)]
-              : [tint!.withOpacity(0.18), Colors.white.withOpacity(0.04)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: t == null
+              ? [const Color(0xFF26317A), TouchlyColors.surface]
+              : [Color.lerp(TouchlyColors.surface, t, 0.28)!, TouchlyColors.surface],
         ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor ?? Colors.white.withOpacity(0.10)),
+        border: Border.all(
+          color: borderColor ?? (t != null ? t.withOpacity(0.85) : Colors.white.withOpacity(0.22)),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: t != null ? Color.lerp(t, TouchlyColors.ink, 0.45)!.withOpacity(0.9) : const Color(0x8C000000),
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       child: child,
     );
@@ -180,25 +528,33 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(children: [
-      Text(
-        title.toUpperCase(),
-        style: const TextStyle(
-          color: TouchlyColors.textSub, fontSize: 11.5,
-          fontWeight: FontWeight.w800, letterSpacing: 1.8,
+      Container(
+        width: 6,
+        height: 20,
+        decoration: BoxDecoration(
+          color: TouchlyColors.brandYellow,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: TouchlyColors.ink, width: 1.2),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: TouchlyFonts.card,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+            fontSize: 17,
+            shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
+          ),
         ),
       ),
       if (count != null) ...[
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text('$count',
-              style: const TextStyle(
-                  color: TouchlyColors.textSub, fontSize: 11, fontWeight: FontWeight.w800)),
-        ),
+        StickerBadge(label: '$count', fontSize: 11.5),
       ],
       const Spacer(),
       if (trailingLabel != null && onTrailing != null)
@@ -210,9 +566,9 @@ class SectionHeader extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(trailingLabel!,
                   style: const TextStyle(
-                      color: TouchlyColors.yellow, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                      fontFamily: TouchlyFonts.display, color: TouchlyColors.yellow, fontSize: 14.5)),
               const SizedBox(width: 2),
-              const Icon(Icons.chevron_right_rounded, color: TouchlyColors.yellow, size: 18),
+              const Icon(Icons.chevron_right_rounded, color: TouchlyColors.yellow, size: 20),
             ]),
           ),
         ),
@@ -241,65 +597,13 @@ class YellowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null && !loading;
-    return Pressable(
-      onTap: enabled ? onTap : null,
+    return StickerButton(
+      label: label,
+      icon: icon,
+      onTap: onTap,
+      height: height,
+      loading: loading,
       onPressChanged: onPressChanged,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 200),
-        opacity: enabled || loading ? 1 : 0.45,
-        child: Container(
-          height: height,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [TouchlyColors.yellow, TouchlyColors.yellowDeep],
-            ),
-            borderRadius: BorderRadius.circular(height * 0.32),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: TouchlyColors.yellow.withOpacity(0.38),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                : null,
-          ),
-          child: loading
-              ? const Center(
-                  child: SizedBox(
-                    width: 22, height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: TouchlyColors.navy),
-                  ),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: const BoxDecoration(
-                          shape: BoxShape.circle, color: TouchlyColors.navy),
-                      child: Icon(icon, color: TouchlyColors.yellow, size: 17),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: TouchlyColors.navy, fontSize: 15.5, fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ),
     );
   }
 }
@@ -402,9 +706,10 @@ class ThemeThumb extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [accent.withOpacity(0.45), accent.withOpacity(0.15)],
+            colors: [accent, Color.lerp(accent, TouchlyColors.ink, 0.35)!],
           ),
-          border: Border.all(color: accent.withOpacity(0.5)),
+          border: Border.all(color: Colors.white.withOpacity(0.9), width: size >= 44 ? 2.5 : 2),
+          boxShadow: const [BoxShadow(color: Color(0x8C000000), offset: Offset(0, 3))],
         ),
         child: theme.imageUrl != null
             ? Image.network(theme.imageUrl!,
@@ -425,32 +730,107 @@ class TouchlyBackButton extends StatelessWidget {
     return Pressable(
       onTap: onTap ?? () => Navigator.maybePop(context),
       child: Container(
-        width: 40,
-        height: 40,
+        width: 42,
+        height: 42,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withOpacity(0.1)),
+          shape: BoxShape.circle,
+          color: TouchlyColors.ink.withOpacity(0.35),
+          border: Border.all(color: Colors.white.withOpacity(0.85), width: 2),
+          boxShadow: const [BoxShadow(color: Color(0x8C000000), offset: Offset(0, 3))],
         ),
-        child: const Icon(Icons.arrow_back_ios_new_rounded, color: TouchlyColors.white, size: 17),
+        child: const Icon(Icons.arrow_back_rounded, color: TouchlyColors.white, size: 21),
       ),
     );
   }
 }
 
-/// Snackbar Touchly.
+/// Snackbar Touchly : étiquette blanche (ou rouge en cas d'erreur).
 void showTouchlySnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(message,
-          style: TextStyle(
-              color: error ? TouchlyColors.error : TouchlyColors.white,
-              fontWeight: FontWeight.w600)),
-      backgroundColor: error ? const Color(0xFF3A1230) : TouchlyColors.surface,
+      content: Row(children: [
+        Icon(error ? Icons.error_rounded : Icons.check_circle_rounded,
+            color: error ? Colors.white : TouchlyColors.cardGreen, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(message,
+              style: TextStyle(
+                  color: error ? Colors.white : TouchlyColors.ink, fontWeight: FontWeight.w600)),
+        ),
+      ]),
+      backgroundColor: error ? TouchlyColors.brandRed : Colors.white,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: TouchlyColors.ink, width: 2.5),
+      ),
+      margin: EdgeInsets.fromLTRB(
+        math.max(16, (MediaQuery.sizeOf(context).width - 560) / 2),
+        16,
+        math.max(16, (MediaQuery.sizeOf(context).width - 560) / 2),
+        16,
+      ),
       duration: const Duration(seconds: 3),
     ));
+}
+
+
+// ─────────────────────────────────────────────
+//  Responsive : téléphones, tablettes, fenêtres redimensionnées
+// ─────────────────────────────────────────────
+
+/// Points de rupture, en largeur logique (dp / points).
+class TouchlyBreakpoints {
+  TouchlyBreakpoints._();
+
+  /// À partir de 600 de petit côté : tablette (règle Android et iPad).
+  static const double tablet = 600;
+
+  /// Petit côté de l'écran (ne dépend pas de l'orientation).
+  static bool isTablet(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= tablet;
+
+  /// Largeurs de contenu conseillées.
+  static const double form = 520; // connexion, inscription…
+  static const double reading = 640; // réglages, fin de partie…
+  static const double content = 720; // listes, accueil, championnats…
+  static const double wide = 1180; // écran de jeu en paysage
+}
+
+/// Garde le contenu à une largeur confortable et centré sur les grands
+/// écrans. Sur téléphone (écran plus étroit que [maxWidth]), ne change rien.
+class ResponsiveWidth extends StatelessWidget {
+  final double maxWidth;
+  final Widget child;
+
+  const ResponsiveWidth({super.key, this.maxWidth = TouchlyBreakpoints.content, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      if (!c.maxWidth.isFinite || c.maxWidth <= maxWidth) return child;
+      return Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: math.min(c.maxWidth, maxWidth),
+          height: c.maxHeight.isFinite ? c.maxHeight : null,
+          child: child,
+        ),
+      );
+    });
+  }
+}
+
+/// Marges latérales qui centrent une liste défilante sur grand écran,
+/// tout en gardant le défilement sur toute la largeur.
+EdgeInsets touchlyCenteredPadding(
+  BuildContext context, {
+  double maxWidth = TouchlyBreakpoints.content,
+  double horizontal = 16,
+  double top = 0,
+  double bottom = 0,
+}) {
+  final w = MediaQuery.sizeOf(context).width;
+  final side = math.max(horizontal, (w - maxWidth) / 2);
+  return EdgeInsets.fromLTRB(side, top, side, bottom);
 }

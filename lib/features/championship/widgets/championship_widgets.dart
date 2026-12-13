@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
 import 'package:touchly/features/championship/championship_rules.dart';
+import 'package:touchly/features/championship/data/championship_repository.dart';
 import 'package:touchly/features/championship/models/championship.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_theme.dart';
 
 // ─────────────────────────────────────────────
 //  Identité visuelle
@@ -13,15 +17,16 @@ import 'package:touchly/features/championship/models/championship.dart';
 class ChampionshipStyle {
   ChampionshipStyle._();
 
+  /// 8 couleurs de la charte (l'index est enregistré avec le championnat).
   static const List<Color> palette = [
     TouchlyColors.yellow,
-    TouchlyColors.orange,
-    TouchlyColors.danger,
-    TouchlyColors.answerC,
-    TouchlyColors.violet,
-    TouchlyColors.answerA,
-    TouchlyColors.cyan,
-    TouchlyColors.emerald,
+    TouchlyColors.cardRed,
+    TouchlyColors.cardBlue,
+    TouchlyColors.cardGreen,
+    TouchlyColors.questionRed,
+    TouchlyColors.questionBlue,
+    TouchlyColors.brandYellowDeep,
+    TouchlyColors.cardGreenDeep,
   ];
 
   static const List<String> emojis = [
@@ -43,7 +48,7 @@ class ChampionshipStyle {
   static LinearGradient cardGradient(int index) => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [accent(index).withOpacity(0.42), TouchlyColors.bgDark.withOpacity(0.55)],
+        colors: [Color.lerp(TouchlyColors.surface, accent(index), 0.5)!, TouchlyColors.surface],
       );
 
   static Color playerColor(int position) =>
@@ -85,6 +90,90 @@ class ChampionshipCrest extends StatelessWidget {
         boxShadow: [BoxShadow(color: accent.withOpacity(0.45), blurRadius: size * 0.35, offset: Offset(0, size * 0.08))],
       ),
       child: Center(child: Text(emoji, style: TextStyle(fontSize: size * 0.5))),
+    );
+  }
+}
+
+/// Photo d'équipe du championnat, ou son blason s'il n'en a pas
+/// (ou si la photo ne peut pas être chargée : hors ligne, etc.).
+class TeamPhoto extends StatefulWidget {
+  final Championship championship;
+  final double size;
+  /// Pour afficher un aperçu local juste après la prise de vue.
+  final Uint8List? previewBytes;
+
+  const TeamPhoto({super.key, required this.championship, this.size = 56, this.previewBytes});
+
+  @override
+  State<TeamPhoto> createState() => _TeamPhotoState();
+}
+
+class _TeamPhotoState extends State<TeamPhoto> {
+  Future<String?>? _url;
+  String? _forPath;
+
+  void _resolve() {
+    final path = widget.championship.photoPath;
+    if (path == _forPath) return;
+    _forPath = path;
+    _url = (path == null || path.isEmpty) ? null : ChampionshipRepository.instance.photoUrl(path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _resolve();
+    final c = widget.championship;
+    final size = widget.size;
+    final crest = ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: size);
+    final preview = widget.previewBytes;
+    if (preview != null) return _frame(Image.memory(preview, fit: BoxFit.cover, gaplessPlayback: true));
+    if (_url == null) return crest;
+    return FutureBuilder<String?>(
+      future: _url,
+      builder: (context, snap) {
+        final url = snap.data;
+        if (url == null) return crest;
+        return _frame(Image.network(
+          url,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+          loadingBuilder: (context, child, progress) => progress == null ? child : crest,
+          errorBuilder: (context, error, stack) => crest,
+        ));
+      },
+    );
+  }
+
+  Widget _frame(Widget image) {
+    final c = widget.championship;
+    final size = widget.size;
+    final accent = ChampionshipStyle.accent(c.colorIndex);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.32),
+        border: Border.all(color: Colors.white.withOpacity(0.8), width: size > 48 ? 2 : 1.5),
+        boxShadow: [BoxShadow(color: accent.withOpacity(0.45), blurRadius: size * 0.35, offset: Offset(0, size * 0.08))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.32 - 2),
+        child: Stack(fit: StackFit.expand, children: [
+          image,
+          // L'emoji du championnat reste visible dans un coin.
+          if (size >= 46)
+            Align(
+              alignment: Alignment.bottomRight,
+              child: Container(
+                margin: const EdgeInsets.all(3),
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), shape: BoxShape.circle),
+                child: Text(c.emoji, style: TextStyle(fontSize: size * 0.2)),
+              ),
+            ),
+        ]),
+      ),
     );
   }
 }
@@ -132,22 +221,25 @@ class _MultiplierChipState extends State<MultiplierChip> with SingleTickerProvid
       builder: (context, child) => Container(
         padding: EdgeInsets.symmetric(horizontal: widget.large ? 14 : 9, vertical: widget.large ? 7 : 4),
         decoration: BoxDecoration(
-          gradient: TouchlyColors.primaryButtonGradient,
+          color: TouchlyColors.yellow,
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: TouchlyColors.ink, width: 2),
           boxShadow: [
-            BoxShadow(
-              color: TouchlyColors.yellow.withOpacity(widget.highlight ? 0.25 + 0.35 * _pulse.value : 0.25),
-              blurRadius: widget.highlight ? 10 + 10 * _pulse.value : 8,
-            ),
+            const BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2.5)),
+            if (widget.highlight)
+              BoxShadow(
+                color: TouchlyColors.yellow.withOpacity(0.2 + 0.35 * _pulse.value),
+                blurRadius: 10 + 10 * _pulse.value,
+              ),
           ],
         ),
         child: child,
       ),
       child: Text(label,
           style: TextStyle(
-              color: TouchlyColors.navy,
-              fontSize: widget.large ? 18 : 12,
-              fontWeight: FontWeight.w900,
+              fontFamily: TouchlyFonts.display,
+              color: TouchlyColors.ink,
+              fontSize: widget.large ? 20 : 13.5,
               letterSpacing: 0.4)),
     );
   }
@@ -163,9 +255,10 @@ class ChampionshipStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.14),
+        color: Color.lerp(TouchlyColors.surface, color, 0.3),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.45)),
+        border: Border.all(color: color, width: 2),
+        boxShadow: [BoxShadow(color: Color.lerp(color, TouchlyColors.ink, 0.55)!, offset: const Offset(0, 4))],
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
@@ -195,12 +288,13 @@ class ChampionshipAvatar extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: color.withOpacity(0.22),
-          border: Border.all(color: color.withOpacity(0.65), width: 1.5),
+          color: color,
+          border: Border.all(color: TouchlyColors.ink, width: size > 30 ? 2 : 1.5),
+          boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
         ),
         child: Center(
           child: Text(name.isNotEmpty ? name.characters.first.toUpperCase() : '?',
-              style: TextStyle(color: color, fontSize: size * 0.42, fontWeight: FontWeight.w900)),
+              style: TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.onColor(color), fontSize: size * 0.46)),
         ),
       ),
     );
@@ -306,7 +400,8 @@ class ChampionshipPodium extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: TouchlyColors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+                    style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 14, fontWeight: FontWeight.w800,
+                        shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))])),
                 Text(_pts(s.points),
                     style: TextStyle(
                         color: s.rank == 1 ? TouchlyColors.yellow : TouchlyColors.textSub,
@@ -322,17 +417,14 @@ class ChampionshipPodium extends StatelessWidget {
                     margin: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: s.rank == 1
-                            ? [TouchlyColors.yellow, TouchlyColors.yellowDeep.withOpacity(0.55)]
-                            : [accent.withOpacity(0.55), accent.withOpacity(0.15)],
-                      ),
+                      color: s.rank == 1
+                          ? TouchlyColors.yellow
+                          : (s.rank == 2 ? TouchlyColors.cardBlue : TouchlyColors.cardRed),
+                      border: Border.all(color: TouchlyColors.ink, width: 2.5),
                     ),
                     child: Center(
                       child: Text(_medal(s.rank).isEmpty ? '${s.rank}' : _medal(s.rank),
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: TouchlyColors.navy)),
+                          style: const TextStyle(fontFamily: TouchlyFonts.card, fontSize: 24, fontWeight: FontWeight.w800, color: TouchlyColors.ink)),
                     ),
                   ),
                 ),
@@ -356,10 +448,10 @@ class StandingTile extends StatelessWidget {
     final medal = _medal(s.rank);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: highlight ? TouchlyColors.yellow.withOpacity(0.10) : Colors.white.withOpacity(0.05),
-        border: Border.all(color: highlight ? TouchlyColors.yellow.withOpacity(0.45) : Colors.white.withOpacity(0.08)),
+      decoration: touchlySticker(
+        color: highlight ? const Color(0xFFFFF6CC) : Colors.white,
+        radius: 18,
+        depth: 3.5,
       ),
       child: Row(children: [
         SizedBox(
@@ -367,7 +459,8 @@ class StandingTile extends StatelessWidget {
           child: Text(medal.isEmpty ? '${s.rank}' : medal,
               textAlign: TextAlign.center,
               style: TextStyle(
-                  color: TouchlyColors.textSub, fontSize: medal.isEmpty ? 15 : 19, fontWeight: FontWeight.w900)),
+                  fontFamily: TouchlyFonts.display,
+                  color: TouchlyColors.ink.withOpacity(0.7), fontSize: medal.isEmpty ? 17 : 20)),
         ),
         const SizedBox(width: 8),
         ChampionshipAvatar(name: s.player.name, position: s.player.position, size: 32),
@@ -377,19 +470,20 @@ class StandingTile extends StatelessWidget {
             Text(s.player.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: TouchlyColors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
+                style: const TextStyle(
+                    fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 15.5, fontWeight: FontWeight.w800)),
             Text(
               '${s.roundsPlayed} manche${s.roundsPlayed > 1 ? 's' : ''}'
               '${s.wins > 0 ? ' · ${s.wins} victoire${s.wins > 1 ? 's' : ''} 👑' : ''}',
-              style: const TextStyle(color: TouchlyColors.textSub, fontSize: 11, fontWeight: FontWeight.w600),
+              style: TextStyle(color: TouchlyColors.ink.withOpacity(0.6), fontSize: 11.5, fontWeight: FontWeight.w600),
             ),
           ]),
         ),
         Text(_pts(s.points),
             style: TextStyle(
-                color: s.rank == 1 ? TouchlyColors.yellow : TouchlyColors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w900)),
+                fontFamily: TouchlyFonts.display,
+                color: s.rank == 1 ? TouchlyColors.cardBlue : TouchlyColors.ink,
+                fontSize: 17)),
       ]),
     );
   }
@@ -548,8 +642,7 @@ Future<void> showRoundDetailSheet(BuildContext context, Championship championshi
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: TouchlyColors.sheet,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    shape: TouchlyTheme.sheetShape,
     builder: (ctx) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.72,
@@ -570,7 +663,7 @@ Future<void> showRoundDetailSheet(BuildContext context, Championship championshi
           Row(children: [
             Expanded(
               child: Text('Manche ${round.roundNumber}',
-                  style: const TextStyle(color: TouchlyColors.white, fontSize: 24, fontWeight: FontWeight.w900)),
+                  style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 24, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
             ),
             MultiplierChip(tenths: round.multiplierTenths, large: true),
           ]),
@@ -716,7 +809,7 @@ class ChampionshipIdentityPreview extends StatelessWidget {
             Text('${display.toUpperCase()} $emoji',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: TouchlyFonts.card, 
                     color: name.trim().isEmpty ? TouchlyColors.textSub : TouchlyColors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
@@ -751,14 +844,21 @@ class ChampionshipListCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             gradient: c.isFinished ? null : ChampionshipStyle.cardGradient(c.colorIndex),
-            color: c.isFinished ? Colors.white.withOpacity(0.05) : null,
+            color: c.isFinished ? TouchlyColors.surface : null,
             border: Border.all(
+                color: c.isFinished ? Colors.white.withOpacity(0.3) : Colors.white.withOpacity(0.85),
+                width: 2.5),
+            boxShadow: [
+              BoxShadow(
                 color: c.isFinished
-                    ? Colors.white.withOpacity(0.10)
-                    : ChampionshipStyle.accent(c.colorIndex).withOpacity(0.5)),
+                    ? const Color(0x8C000000)
+                    : Color.lerp(ChampionshipStyle.accent(c.colorIndex), TouchlyColors.ink, 0.5)!,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
           child: Row(children: [
-            ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: 52),
+            TeamPhoto(championship: c, size: 52),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -767,7 +867,9 @@ class ChampionshipListCard extends StatelessWidget {
                     child: Text(c.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: TouchlyColors.white, fontSize: 15.5, fontWeight: FontWeight.w900)),
+                        style: const TextStyle(
+                            fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 16, fontWeight: FontWeight.w800,
+                            shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))])),
                   ),
                   const SizedBox(width: 6),
                   ChampionshipStatusChip(finished: c.isFinished),
@@ -795,129 +897,197 @@ class ChampionshipListCard extends StatelessWidget {
   }
 }
 
-/// Accueil : mise en avant du championnat en cours.
-class ChampionshipResumeCard extends StatelessWidget {
-  final Championship championship;
-  final int otherCount;
+/// Accueil : bloc unique « Touchly Championship ». Il fusionne la reprise du
+/// championnat en cours et l'accès à la liste / à la création.
+class ChampionshipHomeCard extends StatelessWidget {
+  final Championship? active;
+  final int count;
   final VoidCallback onResume;
   final VoidCallback onOpen;
   final VoidCallback onSeeAll;
+  final VoidCallback onCreate;
 
-  const ChampionshipResumeCard({
+  const ChampionshipHomeCard({
     super.key,
-    required this.championship,
-    required this.otherCount,
+    required this.active,
+    required this.count,
     required this.onResume,
     required this.onOpen,
     required this.onSeeAll,
+    required this.onCreate,
   });
 
   @override
   Widget build(BuildContext context) {
-    final c = championship;
-    return Pressable(
-      onTap: onOpen,
-      pressedScale: 0.985,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: ChampionshipStyle.cardGradient(c.colorIndex),
-          border: Border.all(color: ChampionshipStyle.accent(c.colorIndex).withOpacity(0.55)),
-        ),
-        child: Column(children: [
-          Row(children: [
-            ChampionshipCrest(emoji: c.emoji, colorIndex: c.colorIndex, size: 46),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${c.name.toUpperCase()} ${c.emoji}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: TouchlyColors.white, fontSize: 15, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 2),
-                Text(
-                  '${c.roundsPlayed} partie${c.roundsPlayed > 1 ? 's' : ''} jouée${c.roundsPlayed > 1 ? 's' : ''} · Championnat en cours',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ]),
-            ),
-            MultiplierChip(tenths: c.nextMultiplierTenths, highlight: true),
-          ]),
-          const SizedBox(height: 12),
-          YellowButton(label: 'Reprendre le championnat', icon: Icons.emoji_events_rounded, onTap: onResume, height: 48),
-          const SizedBox(height: 2),
-          TextButton(
-            onPressed: onSeeAll,
-            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-            child: Text(
-              otherCount > 0 ? 'Tous mes championnats (${otherCount + 1})' : 'Tous mes championnats',
-              style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w800),
-            ),
+    final c = active;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: CustomPaint(
+          painter: const RaysPainter(
+            base: TouchlyColors.brandYellow,
+            light: Color(0xFFFDE46B),
+            dark: Color(0xFFF2C40F),
+            center: Offset(0.12, 0.1),
           ),
-        ]),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // En-tête : trophée, titre, accès à tous les championnats
+              Row(children: [
+                Transform.rotate(
+                  angle: -0.08,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: touchlySticker(color: TouchlyColors.ink, shape: BoxShape.circle, borderWidth: 2.5, depth: 3),
+                    child: const Icon(Icons.emoji_events_rounded, color: TouchlyColors.yellow, size: 25),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('TOUCHLY',
+                        style: TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 12, letterSpacing: 2, height: 1)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: StrokeText(
+                        'CHAMPIONSHIP',
+                        strokeColor: Colors.white,
+                        strokeWidth: 4,
+                        maxLines: 1,
+                        textAlign: TextAlign.left,
+                        style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 19, height: 1.15),
+                      ),
+                    ),
+                  ]),
+                ),
+                if (count > 0)
+                  Pressable(
+                    onTap: onSeeAll,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                      decoration: touchlySticker(color: Colors.white, radius: 16, borderWidth: 2, depth: 2),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('Tous · $count',
+                            style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 13)),
+                        const Icon(Icons.chevron_right_rounded, color: TouchlyColors.ink, size: 18),
+                      ]),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              if (c != null) ...[
+                // Le championnat en cours, en carte blanche
+                Pressable(
+                  onTap: onOpen,
+                  pressedScale: 0.98,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                    decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3),
+                    child: Row(children: [
+                      TeamPhoto(championship: c, size: 50),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${c.name} ${c.emoji}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Text(
+                            _subtitle(c),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: TouchlyColors.ink.withOpacity(0.65), fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(width: 6),
+                      MultiplierChip(tenths: c.nextMultiplierTenths, highlight: true),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: StickerButton(
+                      label: 'Reprendre',
+                      icon: Icons.play_arrow_rounded,
+                      color: TouchlyColors.ink,
+                      textColor: TouchlyColors.yellow,
+                      height: 50,
+                      onTap: onResume,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Semantics(
+                    button: true,
+                    label: 'Créer un championnat',
+                    child: Pressable(
+                      onTap: onCreate,
+                      child: Container(
+                        width: 50,
+                        height: 50,
+                        decoration: touchlySticker(color: Colors.white, radius: 16, depth: 4),
+                        child: const Icon(Icons.add_rounded, color: TouchlyColors.ink, size: 28),
+                      ),
+                    ),
+                  ),
+                ]),
+              ] else ...[
+                Text(
+                  count > 0
+                      ? 'Tous tes championnats sont terminés. Prêt pour la prochaine saison ?'
+                      : 'Transformez vos soirées Touchly en véritable compétition !',
+                  style: const TextStyle(color: TouchlyColors.ink, fontSize: 14, fontWeight: FontWeight.w700, height: 1.35),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  if (count > 0) ...[
+                    Expanded(
+                      child: StickerButton(
+                        label: 'Classements',
+                        color: Colors.white,
+                        textColor: TouchlyColors.ink,
+                        height: 50,
+                        onTap: onSeeAll,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: StickerButton(
+                      label: count > 0 ? 'Nouveau' : 'Créer un championnat',
+                      icon: Icons.add_rounded,
+                      color: TouchlyColors.ink,
+                      textColor: TouchlyColors.yellow,
+                      height: 50,
+                      onTap: onCreate,
+                    ),
+                  ),
+                ]),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }
-}
 
-/// Accueil, section Explorer : invitation ou accès aux championnats.
-class ChampionshipExploreCard extends StatelessWidget {
-  final int count;
-  final VoidCallback onCreate;
-  final VoidCallback onOpenList;
-  const ChampionshipExploreCard({super.key, required this.count, required this.onCreate, required this.onOpenList});
-
-  @override
-  Widget build(BuildContext context) {
-    final hasAny = count > 0;
-    return Pressable(
-      onTap: hasAny ? onOpenList : onCreate,
-      pressedScale: 0.985,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [TouchlyColors.yellow.withOpacity(0.20), TouchlyColors.bgDark.withOpacity(0.4)],
-          ),
-          border: Border.all(color: TouchlyColors.yellow.withOpacity(0.35)),
-        ),
-        child: Row(children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: TouchlyColors.primaryButtonGradient,
-              boxShadow: [BoxShadow(color: TouchlyColors.yellow.withOpacity(0.35), blurRadius: 16)],
-            ),
-            child: const Icon(Icons.emoji_events_rounded, color: TouchlyColors.navy, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('TOUCHLY CHAMPIONSHIP',
-                  style: TextStyle(color: TouchlyColors.yellow, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
-              const SizedBox(height: 3),
-              Text(
-                hasAny
-                    ? 'Mes championnats · $count enregistré${count > 1 ? 's' : ''}'
-                    : 'Transformez vos soirées Touchly en véritable compétition !',
-                style: const TextStyle(color: TouchlyColors.white, fontSize: 13.5, fontWeight: FontWeight.w800, height: 1.3),
-              ),
-              const SizedBox(height: 8),
-              Text(hasAny ? 'Voir le classement ›' : 'Créer un championnat ›',
-                  style: const TextStyle(color: TouchlyColors.yellow, fontSize: 12.5, fontWeight: FontWeight.w900)),
-            ]),
-          ),
-        ]),
-      ),
-    );
+  static String _subtitle(Championship c) {
+    final parties = '${c.roundsPlayed} partie${c.roundsPlayed > 1 ? 's' : ''}';
+    final leader = c.leader;
+    if (leader == null) return 'En cours · $parties';
+    return '👑 ${leader.player.name} en tête · $parties';
   }
 }
 
@@ -947,7 +1117,7 @@ class ChampionshipMessage extends StatelessWidget {
           const SizedBox(height: 14),
           Text(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+              style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
           const SizedBox(height: 6),
           Text(subtitle,
               textAlign: TextAlign.center,
@@ -982,7 +1152,7 @@ class ChampionshipTopBar extends StatelessWidget {
           child: Text(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
         ),
         ...actions,
       ]),

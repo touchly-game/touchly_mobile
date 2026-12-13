@@ -10,6 +10,9 @@ import 'package:touchly/features/economy/widgets/game_reward_bar.dart';
 import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/features/game/pages/player_setup_page.dart';
 import 'package:touchly/features/home/pages/home_page.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/features/game/widgets/physical_card.dart';
+import 'package:touchly/features/review/review_request_dialog.dart';
 
 /// Fin de partie : gagnant (s'il y en a un), points gagnés selon la
 /// progression atteinte, puis "Rejouer" ou "Accueil".
@@ -30,6 +33,9 @@ class GameOverPage extends StatefulWidget {
   /// Bloc ajouté sous les points gagnés (ex. : manche de championnat).
   final WidgetBuilder? extraBuilder;
 
+  /// Touchly Mix : points proportionnels aux questions jouées.
+  final bool proportionalReward;
+
   const GameOverPage({
     super.key,
     required this.theme,
@@ -40,6 +46,7 @@ class GameOverPage extends StatefulWidget {
     this.replayBuilder,
     this.replayLabel,
     this.extraBuilder,
+    this.proportionalReward = false,
   });
 
   @override
@@ -56,6 +63,11 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
     _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 800))..forward();
     _confetti = AnimationController(vsync: this, duration: const Duration(seconds: 3));
     if (widget.session.hasWinner) _confetti.repeat();
+    // Partie jouée jusqu'au bout : moment naturel pour la fenêtre de note
+    // native (le système décide s'il l'affiche).
+    if (widget.questionsPlayed >= widget.targetQuestions && widget.targetQuestions > 0) {
+      Future.delayed(const Duration(milliseconds: 2500), ReviewRequestService.onGameCompleted);
+    }
   }
 
   @override
@@ -102,8 +114,7 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
         if (!didPop) _home();
       },
       child: Scaffold(
-        body: Container(
-          decoration: const BoxDecoration(gradient: TouchlyColors.backgroundGradient),
+        body: TouchlyBackground(
           child: Stack(children: [
             if (winner != null)
               Positioned.fill(
@@ -115,7 +126,9 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
                 ),
               ),
             SafeArea(
-              child: Padding(
+              child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.reading,
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                 child: Column(children: [
                   Expanded(
@@ -128,17 +141,20 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
                             child: Column(children: [
                               _Trophy(emoji: winner != null ? '👑' : '🏁'),
                               const SizedBox(height: 20),
-                              Text(winner != null ? 'VICTOIRE !' : 'PARTIE TERMINÉE',
-                                  style: const TextStyle(
-                                      color: TouchlyColors.yellow, fontSize: 32,
-                                      fontWeight: FontWeight.w900, letterSpacing: 1)),
+                              StrokeText(winner != null ? 'VICTOIRE !' : 'PARTIE TERMINÉE',
+                                  strokeColor: TouchlyColors.ink,
+                                  strokeWidth: 8,
+                                  style: const TextStyle(fontFamily: TouchlyFonts.card,
+                                      color: TouchlyColors.yellow, fontSize: 34,
+                                      fontWeight: FontWeight.w800)),
                               const SizedBox(height: 8),
                               if (winner != null) ...[
                                 Text(winner.name,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        color: TouchlyColors.white, fontSize: 26,
-                                        fontWeight: FontWeight.w900)),
+                                    style: const TextStyle(fontFamily: TouchlyFonts.card,
+                                        color: TouchlyColors.white, fontSize: 27,
+                                        fontWeight: FontWeight.w800,
+                                        shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 3))])),
                                 const SizedBox(height: 6),
                                 Text(
                                   winner.isWinner
@@ -156,7 +172,12 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
                                   style: const TextStyle(color: TouchlyColors.textSub, fontSize: 15),
                                 ),
                               const SizedBox(height: 28),
-                              _RewardCard(reward: reward, played: played, target: target),
+                              _RewardCard(
+                                reward: reward,
+                                played: played,
+                                target: target,
+                                proportional: widget.proportionalReward,
+                              ),
                               if (widget.extraBuilder != null) ...[
                                 const SizedBox(height: 14),
                                 widget.extraBuilder!(context),
@@ -169,24 +190,14 @@ class _GameOverPageState extends State<GameOverPage> with TickerProviderStateMix
                   ),
                   YellowButton(label: widget.replayLabel ?? 'Rejouer', icon: Icons.replay_rounded, onTap: _replay),
                   const SizedBox(height: 12),
-                  Pressable(
+                  StickerButton(
+                    label: 'Retour à l\'accueil',
+                    icon: Icons.home_rounded,
+                    color: Colors.white,
                     onTap: _home,
-                    child: Container(
-                      width: double.infinity,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withOpacity(0.12)),
-                      ),
-                      child: const Center(
-                        child: Text('🏠  Retour à l\'accueil',
-                            style: TextStyle(
-                                color: TouchlyColors.white, fontSize: 15, fontWeight: FontWeight.w900)),
-                      ),
-                    ),
                   ),
                 ]),
+              ),
               ),
             ),
           ]),
@@ -202,21 +213,18 @@ class _Trophy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(alignment: Alignment.center, children: [
-      Container(
-        width: 160, height: 160,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: TouchlyColors.yellow.withOpacity(0.08)),
-      ),
-      Container(
-        width: 116, height: 116,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: TouchlyColors.yellow.withOpacity(0.16),
-          border: Border.all(color: TouchlyColors.yellow.withOpacity(0.4), width: 2),
+    return SizedBox(
+      width: 190,
+      height: 190,
+      child: Stack(alignment: Alignment.center, children: [
+        const GoBurst(label: ''),
+        Container(
+          width: 112, height: 112,
+          decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, borderWidth: 3, depth: 5),
+          child: Center(child: Text(emoji, style: const TextStyle(fontSize: 58))),
         ),
-      ),
-      Text(emoji, style: const TextStyle(fontSize: 60)),
-    ]);
+      ]),
+    );
   }
 }
 
@@ -225,13 +233,15 @@ class _RewardCard extends StatelessWidget {
   final GameReward? reward;
   final int played;
   final int target;
-  const _RewardCard({required this.reward, required this.played, required this.target});
+  final bool proportional;
+  const _RewardCard({required this.reward, required this.played, required this.target, this.proportional = false});
 
   @override
   Widget build(BuildContext context) {
-    final points = reward?.points ?? EconomyRules.pointsFor(played, target);
+    final points = reward?.points ??
+        (proportional ? EconomyRules.mixPointsFor(played, target) : EconomyRules.pointsFor(played, target));
     return GlassCard(
-      borderColor: TouchlyColors.yellow.withOpacity(0.3),
+      tint: TouchlyColors.yellow,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
       child: Column(children: [
         Row(children: [
@@ -242,8 +252,9 @@ class _RewardCard extends StatelessWidget {
             duration: const Duration(milliseconds: 1100),
             curve: Curves.easeOutCubic,
             builder: (context, v, _) => Text('+$v pts',
-                style: const TextStyle(
-                    color: TouchlyColors.yellow, fontSize: 28, fontWeight: FontWeight.w900)),
+                style: const TextStyle(fontFamily: TouchlyFonts.display,
+                    color: TouchlyColors.yellow, fontSize: 32,
+                    shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 3))])),
           ),
           const Spacer(),
           Text('$played / $target questions',
@@ -251,13 +262,16 @@ class _RewardCard extends StatelessWidget {
                   color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w700)),
         ]),
         const SizedBox(height: 14),
-        GameRewardBar(played: played, target: target, showCaption: false),
+        GameRewardBar(played: played, target: target, showCaption: false, proportional: proportional),
         const SizedBox(height: 12),
         Text(
           reward == null
               ? 'Points non crédités : connexion au serveur impossible pendant la partie.'
-              : 'Solde : ${reward!.balance} pts · Une partie complète (100 %) rapporte '
-                  '${EconomyRules.pointsFullGame} pts',
+              : proportional
+                  ? 'Solde : ${reward!.balance} pts · Touchly Mix : ${EconomyRules.pointsFullGame} pts × '
+                      'questions jouées / questions prévues'
+                  : 'Solde : ${reward!.balance} pts · Une partie complète (100 %) rapporte '
+                      '${EconomyRules.pointsFullGame} pts',
           textAlign: TextAlign.center,
           style: TextStyle(
               color: reward == null ? TouchlyColors.warn : TouchlyColors.textSub,

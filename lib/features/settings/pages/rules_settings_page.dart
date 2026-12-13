@@ -1,19 +1,24 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:touchly/core/config/app_links.dart';
+import 'package:touchly/core/notifications/notification_widgets.dart';
+import 'package:touchly/features/account/account_sheet.dart';
+import 'package:touchly/features/auth/pages/login_page.dart';
+import 'package:touchly/features/legal/terms_page.dart';
+import 'package:touchly/features/onboarding/pages/onboarding_page.dart';
+import 'package:touchly/features/review/review_request_dialog.dart';
+import 'package:touchly/features/support/problem_report_sheet.dart';
 
 // ─────────────────────────────────────────────
-//  Design tokens Touchly (identiques à l'onboarding)
+//  Règles & paramètres — style cartes du jeu physique :
+//  étiquettes blanches, pastilles aux couleurs des cartes A / B / C.
 // ─────────────────────────────────────────────
-const _bgBottom    = Color(0xFF060E30);
-const _bgMid       = Color(0xFF0A2A6E);
-const _bgTop       = Color(0xFF1A5AE8);
-const _yellow      = Color(0xFFFFD700);
-const _navy        = Color(0xFF0A1A4E);
-const _textPrimary = Color(0xFFFFFFFF);
-const _textSub     = Color(0xFFB3C8F0);
-const _cardBg      = Color(0xFF0D3A8E);
-// ─────────────────────────────────────────────
+const _ink = TouchlyColors.ink;
 
 class RulesSettingsPage extends StatefulWidget {
   const RulesSettingsPage({super.key});
@@ -23,95 +28,71 @@ class RulesSettingsPage extends StatefulWidget {
 }
 
 class _RulesSettingsPageState extends State<RulesSettingsPage> {
-  String _selectedLanguage = 'Français';
-  String _selectedRegion   = 'France';
+  // ── Ouvre un lien externe (adresses dans core/config/app_links.dart) ──
+  Future<void> _openLink(String url, {String label = 'Lien'}) => AppLinks.open(context, url);
 
-  // ── Ouvre un lien externe (placeholder vide pour l'instant) ──
-  Future<void> _openLink(String url, {String label = 'Lien'}) async {
-    if (url.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: _navy,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          content: Text(
-            '$label — bientôt disponible',
-            style: const TextStyle(color: _textPrimary, fontWeight: FontWeight.w600),
+  String? get _email => Supabase.instance.client.auth.currentUser?.email;
+  bool get _signedIn => Supabase.instance.client.auth.currentUser != null;
+
+  Future<void> _logout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Se déconnecter ?'),
+        content: const Text('Tu pourras te reconnecter à tout moment avec ton e-mail et ton mot de passe.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler', style: TextStyle(color: TouchlyColors.textSub)),
           ),
-        ),
-      );
-      return;
-    }
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Se déconnecter',
+                style: TextStyle(color: TouchlyColors.brandYellow, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const OnboardingPage()),
+      (_) => false,
+    );
   }
 
-  void _showPicker(
-      BuildContext context, {
-        required String title,
-        required List<String> options,
-        required String current,
-        required ValueChanged<String> onSelect,
-      }) {
-    showModalBottomSheet(
+  /// Hors connexion : explique comment supprimer un compte.
+  void _deletionHelp() {
+    showDialog<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
-        decoration: const BoxDecoration(
-          color: _navy,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer un compte'),
+        content: const Text(
+          'Connecte-toi à ton compte, puis ouvre Règles & paramètres → « Supprimer mon compte ». '
+          'La suppression est immédiate et définitive.\n\n'
+          'Tu n\'arrives plus à te connecter ? Fais ta demande via la page contact : '
+          'nous supprimons ton compte et tes données.',
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42, height: 4,
-                decoration: BoxDecoration(
-                  color: _textSub.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              title.toUpperCase(),
-              style: const TextStyle(
-                color: _textPrimary,
-                fontWeight: FontWeight.w900,
-                fontSize: 15,
-                letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ...options.map((o) {
-              final selected = o == current;
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  o,
-                  style: TextStyle(
-                    color: selected ? _yellow : _textPrimary,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    fontSize: 15,
-                  ),
-                ),
-                trailing: selected
-                    ? const Icon(Icons.check_rounded, color: _yellow)
-                    : null,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onSelect(o);
-                  Navigator.pop(ctx);
-                },
-              );
-            }),
-          ],
-        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openLink(AppLinks.contact);
+            },
+            child: const Text('Page contact', style: TextStyle(color: TouchlyColors.textSub)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage()));
+            },
+            child: const Text('Se connecter',
+                style: TextStyle(color: TouchlyColors.brandYellow, fontWeight: FontWeight.w800)),
+          ),
+        ],
       ),
     );
   }
@@ -119,162 +100,197 @@ class _RulesSettingsPageState extends State<RulesSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bgBottom,
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_bgTop, _bgMid, _bgBottom],
-            stops: [0.0, 0.35, 1.0],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(top: -70, right: -60,
-                child: _GlowBlob(size: 240, color: _yellow.withOpacity(0.05))),
-            Positioned(bottom: -90, left: -70,
-                child: _GlowBlob(size: 280, color: const Color(0xFF2979FF).withOpacity(0.12))),
+      body: TouchlyBackground(
+        child: SafeArea(
+          child: ResponsiveWidth(
+            maxWidth: TouchlyBreakpoints.reading,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+              children: [
+                _Header(onBack: () => Navigator.pop(context)),
+                const SizedBox(height: 24),
 
-            SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                children: [
-                  _Header(onBack: () => Navigator.pop(context)),
-                  const SizedBox(height: 26),
+                // ── Le jeu ──
+                _SectionCard(children: [
+                  _LinkTile(
+                    icon: Icons.sports_esports_rounded,
+                    accent: TouchlyColors.cardBlue,
+                    label: 'Comment jouer',
+                    onTap: () => _openLink(AppLinks.howToPlay),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.help_outline_rounded,
+                    accent: TouchlyColors.cardGreen,
+                    label: 'Foire aux questions',
+                    onTap: () => _openLink(AppLinks.faq),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.campaign_rounded,
+                    accent: TouchlyColors.brandYellow,
+                    label: 'Actualités & mises à jour',
+                    onTap: () => _openLink(AppLinks.news),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.storefront_rounded,
+                    accent: TouchlyColors.cardRed,
+                    label: 'La boutique en ligne',
+                    onTap: () => _openLink(AppLinks.shop),
+                  ),
+                ]),
 
-                  _SectionCard(children: [
-                    _LinkTile(
-                      icon: Icons.sports_esports_rounded,
-                      accent: const Color(0xFF6366F1),
-                      label: 'Comment jouer',
-                      onTap: () => _openLink('', label: 'Comment jouer'),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.help_outline_rounded,
-                      accent: const Color(0xFF10B981),
-                      label: 'Foire aux questions',
-                      onTap: () => _openLink('', label: 'FAQ'),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.campaign_rounded,
-                      accent: _yellow,
-                      label: 'Actualités & mises à jour',
-                      onTap: () => _openLink('', label: 'Actualités'),
-                    ),
-                  ]),
+                const SizedBox(height: 28),
+                const SectionHeader(title: 'Suivez-nous'),
+                const SizedBox(height: 14),
+                _SocialRow(onTap: _openLink),
 
-                  const SizedBox(height: 28),
-                  const _SectionLabel('SUIVEZ-NOUS'),
-                  const SizedBox(height: 12),
-                  _SocialRow(onTap: _openLink),
-
-                  const SizedBox(height: 28),
-                  const _SectionLabel("PARAMÈTRES DE L'APPLICATION"),
-                  const SizedBox(height: 12),
-                  _SectionCard(children: [
-                    _LinkTile(
-                      icon: Icons.public_rounded,
-                      accent: const Color(0xFF2979FF),
-                      label: 'Région',
-                      trailingText: _selectedRegion,
-                      onTap: () => _showPicker(
-                        context,
-                        title: 'Région',
-                        options: const ['France', 'Belgique', 'Suisse', 'Canada'],
-                        current: _selectedRegion,
-                        onSelect: (v) => setState(() => _selectedRegion = v),
-                      ),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.language_rounded,
-                      accent: const Color(0xFF6366F1),
-                      label: 'Langue',
-                      trailingText: _selectedLanguage,
-                      onTap: () => _showPicker(
-                        context,
-                        title: 'Langue',
-                        options: const ['Français', 'English', 'Español'],
-                        current: _selectedLanguage,
-                        onSelect: (v) => setState(() => _selectedLanguage = v),
-                      ),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.privacy_tip_outlined,
-                      accent: const Color(0xFF10B981),
-                      label: 'Confidentialité & mentions légales',
-                      onTap: () => _openLink('', label: 'Confidentialité'),
-                    ),
-                  ]),
-
-                  const SizedBox(height: 28),
-                  const _SectionLabel('TOUCHLY'),
-                  const SizedBox(height: 12),
-                  _SectionCard(children: [
-                    _LinkTile(
-                      icon: Icons.star_border_rounded,
-                      accent: _yellow,
-                      label: "Noter l'application",
-                      trailingIcon: Icons.chevron_right_rounded,
-                      onTap: () => _openLink('', label: 'Notation'),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
+                const SizedBox(height: 28),
+                const SectionHeader(title: 'Touchly'),
+                const SizedBox(height: 14),
+                _SectionCard(children: [
+                  _LinkTile(
+                    icon: Icons.star_rounded,
+                    accent: TouchlyColors.brandYellow,
+                    label: "Noter l'application",
+                    trailingIcon: Icons.chevron_right_rounded,
+                    onTap: ReviewRequestService.openStorePage,
+                  ),
+                  const _RowDivider(),
+                  // Builder : sur iPad, la feuille de partage s'ouvre depuis cette ligne.
+                  Builder(
+                    builder: (tileContext) => _LinkTile(
                       icon: Icons.ios_share_rounded,
-                      accent: const Color(0xFF2979FF),
+                      accent: TouchlyColors.cardBlue,
                       label: "Partager l'application",
                       trailingIcon: Icons.chevron_right_rounded,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        // TODO: brancher le package `share_plus`
-                        // Share.share('Découvre Touchly, le jeu des grandes soirées 🎉');
-                      },
+                      onTap: () => AppLinks.shareApp(tileContext),
                     ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.mail_outline_rounded,
-                      accent: const Color(0xFF10B981),
-                      label: 'Nous contacter',
-                      onTap: () => _openLink('', label: 'Contact'),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.flag_outlined,
-                      accent: const Color(0xFFEF4444),
-                      label: 'Signaler un problème',
-                      onTap: () => _openLink('', label: 'Signalement'),
-                    ),
-                    const _RowDivider(),
-                    _LinkTile(
-                      icon: Icons.description_outlined,
-                      accent: const Color(0xFF6366F1),
-                      label: "Conditions d'utilisation",
-                      onTap: () => _openLink('', label: 'CGU'),
-                    ),
-                  ]),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.rate_review_outlined,
+                    accent: TouchlyColors.brandYellow,
+                    label: "Donner mon avis à l'équipe",
+                    trailingIcon: Icons.chevron_right_rounded,
+                    onTap: () => ReviewRequestService.showFeedback(context),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.mail_outline_rounded,
+                    accent: TouchlyColors.cardGreen,
+                    label: 'Nous contacter',
+                    onTap: () => _openLink(AppLinks.contact),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.flag_outlined,
+                    accent: TouchlyColors.cardRed,
+                    label: 'Signaler un problème',
+                    trailingIcon: Icons.chevron_right_rounded,
+                    onTap: () => showProblemReportSheet(context),
+                  ),
+                ]),
 
-                  const SizedBox(height: 28),
-                  Center(
-                    child: Text(
+                // ── Notifications (accord explicite exigé par Apple, règle 4.5.4) ──
+                const SizedBox(height: 28),
+                const SectionHeader(title: 'Notifications'),
+                const SizedBox(height: 14),
+                const NotificationSettingsCard(),
+                // Visible uniquement avec « flutter run » : jamais dans la version publiée.
+                if (kDebugMode) ...[
+                  const SizedBox(height: 14),
+                  const NotificationDebugPanel(),
+                ],
+
+                // ── Compte (suppression exigée par l'App Store et Google Play) ──
+                const SizedBox(height: 28),
+                const SectionHeader(title: 'Mon compte'),
+                const SizedBox(height: 14),
+                _SectionCard(children: [
+                  if (_signedIn) ...[
+                    _LinkTile(
+                      icon: Icons.person_outline_rounded,
+                      accent: TouchlyColors.cardBlue,
+                      label: _email ?? 'Compte connecté',
+                      trailingIcon: Icons.verified_user_outlined,
+                      onTap: () {},
+                    ),
+                    const _RowDivider(),
+                    _LinkTile(
+                      icon: Icons.logout_rounded,
+                      accent: TouchlyColors.brandYellow,
+                      label: 'Se déconnecter',
+                      trailingIcon: Icons.chevron_right_rounded,
+                      onTap: _logout,
+                    ),
+                    const _RowDivider(),
+                    _LinkTile(
+                      icon: Icons.delete_forever_rounded,
+                      accent: TouchlyColors.cardRed,
+                      label: 'Supprimer mon compte',
+                      danger: true,
+                      trailingIcon: Icons.chevron_right_rounded,
+                      onTap: () => confirmAccountDeletion(context),
+                    ),
+                  ] else
+                    _LinkTile(
+                      icon: Icons.delete_outline_rounded,
+                      accent: TouchlyColors.cardRed,
+                      label: 'Supprimer un compte',
+                      trailingIcon: Icons.chevron_right_rounded,
+                      onTap: _deletionHelp,
+                    ),
+                ]),
+
+                // ── Informations légales ──
+                const SizedBox(height: 28),
+                const SectionHeader(title: 'Informations légales'),
+                const SizedBox(height: 14),
+                _SectionCard(children: [
+                  _LinkTile(
+                    icon: Icons.description_outlined,
+                    accent: TouchlyColors.cardBlue,
+                    label: "Conditions d'utilisation",
+                    trailingIcon: Icons.chevron_right_rounded,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TermsPage())),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.privacy_tip_outlined,
+                    accent: TouchlyColors.cardGreen,
+                    label: 'Politique de confidentialité',
+                    onTap: () => _openLink(AppLinks.privacyPolicy),
+                  ),
+                  const _RowDivider(),
+                  _LinkTile(
+                    icon: Icons.gavel_rounded,
+                    accent: TouchlyColors.brandYellow,
+                    label: 'Mentions légales',
+                    onTap: () => _openLink(AppLinks.legalNotice),
+                  ),
+                ]),
+
+                const SizedBox(height: 30),
+                Center(
+                  child: Column(children: [
+                    Image.asset('lib/assets/images/logo_touchly.png', height: 46),
+                    const SizedBox(height: 6),
+                    Text(
                       'Touchly · v1.0.0',
                       style: TextStyle(
-                        color: _textSub.withOpacity(0.55),
-                        fontSize: 12,
+                        color: TouchlyColors.textSub.withOpacity(0.7),
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 1,
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ]),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -282,7 +298,7 @@ class _RulesSettingsPageState extends State<RulesSettingsPage> {
 }
 
 // ─────────────────────────────────────────────
-//  Header
+//  En-tête : retour + grand titre façon carte
 // ─────────────────────────────────────────────
 class _Header extends StatelessWidget {
   final VoidCallback onBack;
@@ -290,52 +306,33 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onBack();
-          },
-          child: Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.08),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-            ),
-            child: const Icon(Icons.arrow_back_rounded, color: _textPrimary, size: 22),
-          ),
-        ),
-      ],
-    ).let((row) => Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        row,
-        const SizedBox(height: 22),
-        const Text(
-          'RÈGLES &\nPARAMÈTRES',
+        TouchlyBackButton(onTap: onBack),
+        const SizedBox(height: 20),
+        const StrokeText(
+          'Règles &\nparamètres',
+          textAlign: TextAlign.left,
+          strokeColor: _ink,
+          strokeWidth: 7,
           style: TextStyle(
-            color: _textPrimary,
-            fontSize: 32,
-            fontWeight: FontWeight.w900,
+            fontFamily: TouchlyFonts.card,
+            fontWeight: FontWeight.w800,
+            color: TouchlyColors.brandYellow,
+            fontSize: 34,
             height: 1.1,
-            letterSpacing: 0.5,
           ),
         ),
+        const SizedBox(height: 8),
+        const StickerBadge(label: 'ATTRAPE. ESQUIVE. GAGNE !', fontSize: 11.5, angle: -0.03),
       ],
-    ));
+    );
   }
 }
 
-// Petite extension utilitaire pour chaîner la construction du header
-extension _Let<T> on T {
-  R let<R>(R Function(T) block) => block(this);
-}
-
 // ─────────────────────────────────────────────
-//  Carte de section (fond bleu Touchly)
+//  Carte de section : étiquette blanche, contour franc
 // ─────────────────────────────────────────────
 class _SectionCard extends StatelessWidget {
   final List<Widget> children;
@@ -344,39 +341,10 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: _cardBg,
+      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(children: children),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: _textSub.withOpacity(0.7),
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 2,
-        ),
+        child: Column(children: children),
       ),
     );
   }
@@ -388,31 +356,33 @@ class _RowDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Divider(
-      color: Colors.white.withOpacity(0.06),
-      height: 1,
-      indent: 68,
+      color: _ink.withOpacity(0.08),
+      thickness: 2,
+      height: 2,
+      indent: 70,
+      endIndent: 16,
     );
   }
 }
 
 // ─────────────────────────────────────────────
-//  Ligne cliquable (icône + label + trailing)
+//  Ligne cliquable (pastille + label + trailing)
 // ─────────────────────────────────────────────
 class _LinkTile extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String label;
-  final String? trailingText;
   final IconData trailingIcon;
   final VoidCallback onTap;
+  final bool danger;
 
   const _LinkTile({
     required this.icon,
     required this.accent,
     required this.label,
     required this.onTap,
-    this.trailingText,
     this.trailingIcon = Icons.north_east_rounded,
+    this.danger = false,
   });
 
   @override
@@ -424,38 +394,30 @@ class _LinkTile extends StatelessWidget {
           HapticFeedback.selectionClick();
           onTap();
         },
-        borderRadius: BorderRadius.circular(20),
+        splashColor: accent.withOpacity(0.15),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: Row(
             children: [
               Container(
-                width: 38, height: 38,
-                decoration: BoxDecoration(
-                  color: accent.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(icon, color: accent, size: 20),
+                width: 40, height: 40,
+                decoration: touchlySticker(color: accent, radius: 12, borderWidth: 2, depth: 2.5),
+                child: Icon(icon, color: TouchlyColors.onColor(accent), size: 21),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: danger ? TouchlyColors.brandRedDeep : _ink,
+                    fontSize: 15.5,
+                    fontWeight: danger ? FontWeight.w800 : FontWeight.w600,
                   ),
                 ),
               ),
-              if (trailingText != null) ...[
-                Text(
-                  trailingText!,
-                  style: TextStyle(color: _textSub, fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(width: 6),
-              ],
-              Icon(trailingIcon, color: _textSub.withOpacity(0.7), size: 18),
+              Icon(trailingIcon, color: _ink.withOpacity(0.45), size: 19),
             ],
           ),
         ),
@@ -465,7 +427,7 @@ class _LinkTile extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Réseaux sociaux
+//  Réseaux sociaux : deux cartes aux couleurs du jeu
 // ─────────────────────────────────────────────
 class _SocialRow extends StatelessWidget {
   final Future<void> Function(String url, {String label}) onTap;
@@ -477,26 +439,21 @@ class _SocialRow extends StatelessWidget {
       children: [
         Expanded(
           child: _SocialButton(
-            // Remplacer par une icône de marque (ex: font_awesome_flutter) si besoin
             icon: Icons.camera_alt_outlined,
             label: 'Instagram',
-            onTap: () => onTap('', label: 'Instagram'),
+            color: TouchlyColors.cardRed,
+            angle: -0.03,
+            onTap: () => onTap(AppLinks.instagram, label: 'Instagram'),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _SocialButton(
-            icon: Icons.music_note_rounded,
-            label: 'TikTok',
-            onTap: () => onTap('', label: 'TikTok'),
-          ),
-        ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 14),
         Expanded(
           child: _SocialButton(
             icon: Icons.facebook_rounded,
             label: 'Facebook',
-            onTap: () => onTap('', label: 'Facebook'),
+            color: TouchlyColors.cardBlue,
+            angle: 0.03,
+            onTap: () => onTap(AppLinks.facebook, label: 'Facebook'),
           ),
         ),
       ],
@@ -507,54 +464,61 @@ class _SocialRow extends StatelessWidget {
 class _SocialButton extends StatelessWidget {
   final IconData icon;
   final String label;
+  final Color color;
+  final double angle;
   final VoidCallback onTap;
-  const _SocialButton({required this.icon, required this.label, required this.onTap});
+  const _SocialButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.angle,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        borderRadius: BorderRadius.circular(18),
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.94,
+      child: Transform.rotate(
+        angle: angle,
         child: Container(
-          height: 84,
+          height: 88,
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: _cardBg,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(0.08)),
+            boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: _textPrimary, size: 24),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: TextStyle(color: _textSub, fontSize: 11, fontWeight: FontWeight.w600),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: CustomPaint(
+              painter: RaysPainter(
+                base: color,
+                light: Color.lerp(color, Colors.white, 0.25)!,
+                dark: Color.lerp(color, _ink, 0.12)!,
+                rays: 22,
               ),
-            ],
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: Colors.white, size: 27, shadows: const [Shadow(color: _ink, offset: Offset(0, 2))]),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: TouchlyFonts.display,
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      shadows: [Shadow(color: _ink, offset: Offset(0, 1.5))],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-// ─────────────────────────────────────────────
-//  Utilitaire — halo lumineux de fond
-// ─────────────────────────────────────────────
-class _GlowBlob extends StatelessWidget {
-  final double size;
-  final Color color;
-  const _GlowBlob({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size, height: size,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-  );
 }

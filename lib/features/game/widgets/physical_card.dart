@@ -1,0 +1,833 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+// ═════════════════════════════════════════════
+//  Écran question / réponse façon jeu physique
+//  (partagé par la partie normale et la démo)
+// ═════════════════════════════════════════════
+
+/// Les cartes question du jeu existent en bleu et en rouge, en alternance.
+enum CardTone { blue, red }
+
+CardTone cardToneFor(int questionNumber) => questionNumber.isOdd ? CardTone.blue : CardTone.red;
+
+class _ToneStyle {
+  final Color base;
+  final Color light;
+  final Color dark;
+  final String leftHand;
+  final String rightHand;
+  const _ToneStyle(this.base, this.light, this.dark, this.leftHand, this.rightHand);
+}
+
+const _blueTone = _ToneStyle(
+  TouchlyColors.questionBlue, Color(0xFF94BEF3), Color(0xFF4A82D1), 'red', 'green',
+);
+const _redTone = _ToneStyle(
+  TouchlyColors.questionRed, Color(0xFFF38A77), Color(0xFFD03A26), 'blue', 'yellow',
+);
+
+_ToneStyle _styleOf(CardTone t) => t == CardTone.blue ? _blueTone : _redTone;
+
+/// Carte question : rayons BD, « Question N » souligné et cerclé de blanc,
+/// question en Sniglet comme sur les cartes imprimées, réponses précédées
+/// des cartes A / B / C, et deux mains élastiques dans les coins du bas.
+class PhysicalQuestionCard extends StatelessWidget {
+  final int number;
+  final String question;
+  final List<String> answers; // A, B, C
+  final String correctLetter;
+  final bool showAnswers;
+  final bool revealed;
+
+  /// Ce que la voix est en train de lire : -1 = la question,
+  /// 0 / 1 / 2 = la réponse A / B / C, null = rien.
+  final int? readingIndex;
+
+  /// Petite étiquette au-dessus du titre (thème d'origine en Mix…).
+  final Widget? tag;
+
+  /// Calque par-dessus la carte (explosion « GO ! »).
+  final Widget? overlay;
+
+  const PhysicalQuestionCard({
+    super.key,
+    required this.number,
+    required this.question,
+    required this.answers,
+    required this.correctLetter,
+    required this.showAnswers,
+    required this.revealed,
+    this.readingIndex,
+    this.tag,
+    this.overlay,
+  });
+
+  static const _letters = ['A', 'B', 'C'];
+  static const _cardAngles = [-0.07, 0.05, -0.04];
+
+  List<int> get _shownAnswers => [
+        for (var i = 0; i < 3 && i < answers.length; i++)
+          if (answers[i].trim().isNotEmpty) i,
+      ];
+
+  double get _questionSize {
+    final n = question.length;
+    if (n <= 55) return 23;
+    if (n <= 100) return 20.5;
+    if (n <= 150) return 18.5;
+    return 17;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = _styleOf(cardToneFor(number));
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: const [
+          BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 7)),
+          BoxShadow(color: Color(0x55000000), blurRadius: 30, offset: Offset(0, 16)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(25),
+        child: Stack(children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: RaysPainter(
+                  base: tone.base,
+                  light: tone.light,
+                  dark: tone.dark,
+                  center: const Offset(0.5, 0.4),
+                ),
+              ),
+            ),
+          ),
+          // Centre plus calme, comme la zone de texte des cartes imprimées.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.05),
+                  radius: 0.85,
+                  colors: [tone.base, tone.base.withOpacity(0.92), tone.base.withOpacity(0)],
+                  stops: const [0.0, 0.55, 1.0],
+                ),
+              ),
+            ),
+          ),
+          _CardHand(color: tone.leftHand, left: true),
+          _CardHand(color: tone.rightHand, left: false),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 62),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (tag != null) ...[tag!, const SizedBox(height: 10)],
+                StrokeText(
+                  'Question $number',
+                  underline: true,
+                  strokeWidth: 6,
+                  style: const TextStyle(
+                    fontFamily: TouchlyFonts.card,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 30,
+                    color: TouchlyColors.ink,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                AnimatedScale(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOutBack,
+                  scale: readingIndex == -1 ? 1.03 : 1,
+                  child: Text(
+                    question,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: TouchlyFonts.card,
+                      fontWeight: FontWeight.w800,
+                      fontSize: _questionSize,
+                      color: TouchlyColors.ink,
+                      height: 1.28,
+                    ),
+                  ),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: !showAnswers
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 18),
+                          child: Column(
+                            children: [
+                              // Une réponse vide n'est pas affichée (questions Vrai / Faux).
+                              for (final i in _shownAnswers)
+                                Padding(
+                                  padding: EdgeInsets.only(bottom: i != _shownAnswers.last ? 12 : 0),
+                                  child: PhysicalAnswerRow(
+                                    letter: _letters[i],
+                                    text: answers[i],
+                                    cardAngle: _cardAngles[i],
+                                    reading: readingIndex == i,
+                                    revealed: revealed,
+                                    isCorrect: _letters[i] == correctLetter,
+                                    delayMs: 90 * i,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          if (overlay != null) Positioned.fill(child: IgnorePointer(child: Center(child: overlay))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Main élastique posée dans un coin bas de la carte, doigts vers le haut,
+/// le bras sort par le bas (comme sur les cartes imprimées).
+class _CardHand extends StatelessWidget {
+  final String color;
+  final bool left;
+  const _CardHand({required this.color, required this.left});
+
+  @override
+  Widget build(BuildContext context) {
+    const w = 104.0;
+    final aspect = color == 'yellow' ? 596 / 720 : (color == 'red' ? 333 / 720 : 311 / 720);
+    final pivot = color == 'yellow'
+        ? const Offset(0.852, 0.242)
+        : (color == 'red' ? const Offset(0.855, 0.366) : const Offset(0.853, 0.405));
+    final h = w * aspect;
+    final flip = !left;
+    final px = flip ? 1 - pivot.dx : pivot.dx;
+    final py = pivot.dy;
+    const fromSide = 40.0; // centre de la paume ↔ bord de la carte
+    const fromBottom = 30.0;
+
+    Widget img = Image.asset('lib/assets/images/hands/hand_$color.png',
+        width: w, height: h, fit: BoxFit.fill, gaplessPlayback: true);
+    if (flip) img = Transform.flip(flipX: true, child: img);
+    final hand = Transform.rotate(
+      angle: left ? -1.32 : 1.32,
+      alignment: Alignment(px * 2 - 1, py * 2 - 1),
+      child: img,
+    );
+    final bottom = fromBottom - h * (1 - py);
+    return left
+        ? Positioned(left: fromSide - px * w, bottom: bottom, width: w, height: h, child: IgnorePointer(child: hand))
+        : Positioned(
+            right: fromSide - (1 - px) * w, bottom: bottom, width: w, height: h, child: IgnorePointer(child: hand));
+  }
+}
+
+/// Une réponse : la carte A / B / C du jeu, puis la réponse sur une
+/// étiquette blanche. S'anime quand la voix la lit et à la révélation.
+class PhysicalAnswerRow extends StatelessWidget {
+  final String letter;
+  final String text;
+  final double cardAngle;
+  final bool reading;
+  final bool revealed;
+  final bool isCorrect;
+  final int delayMs;
+
+  const PhysicalAnswerRow({
+    super.key,
+    required this.letter,
+    required this.text,
+    required this.cardAngle,
+    required this.reading,
+    required this.revealed,
+    required this.isCorrect,
+    this.delayMs = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final showCorrect = revealed && isCorrect;
+    final showWrong = revealed && !isCorrect;
+    final letterColor = AnswerLetterCard.colorOf(letter);
+
+    final row = AnimatedOpacity(
+      duration: const Duration(milliseconds: 350),
+      opacity: showWrong ? 0.42 : 1,
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutBack,
+        scale: showCorrect ? 1.05 : (reading ? 1.035 : 1),
+        child: Row(children: [
+          AnimatedRotation(
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutBack,
+            turns: (reading || showCorrect ? cardAngle * -1.6 : cardAngle) / (2 * math.pi),
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutBack,
+              scale: reading || showCorrect ? 1.12 : 1,
+              child: AnswerLetterCard(letter: letter, width: 42),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Stack(clipBehavior: Clip.none, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                decoration: BoxDecoration(
+                  color: showCorrect ? TouchlyColors.cardGreen : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: reading ? letterColor : TouchlyColors.ink,
+                    width: reading ? 3.5 : 2.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: showCorrect ? TouchlyColors.cardGreenDeep : TouchlyColors.ink,
+                      offset: const Offset(0, 3.5),
+                    ),
+                  ],
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        fontFamily: TouchlyFonts.card,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16.5,
+                        height: 1.2,
+                        color: showCorrect ? Colors.white : TouchlyColors.ink,
+                      ),
+                    ),
+                  ),
+                  if (showCorrect) ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.check_circle_rounded, color: Colors.white, size: 24),
+                  ],
+                ]),
+              ),
+              if (showCorrect)
+                const Positioned(
+                  top: -14,
+                  right: -6,
+                  child: _PopIn(
+                    child: StickerBadge(
+                      label: 'BONNE RÉPONSE !',
+                      fontSize: 11,
+                      angle: 0.07,
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+
+    // Les réponses arrivent l'une après l'autre.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + delayMs),
+      curve: Interval(delayMs / (420 + delayMs), 1, curve: Curves.easeOutBack),
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
+      ),
+      child: row,
+    );
+  }
+}
+
+class _PopIn extends StatelessWidget {
+  final Widget child;
+  const _PopIn({required this.child});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.elasticOut,
+        builder: (context, t, child) => Transform.scale(scale: t, child: child),
+        child: child,
+      );
+}
+
+/// Explosion BD « GO ! » posée sur la carte au signal de départ.
+class GoBurst extends StatelessWidget {
+  final String label;
+  const GoBurst({super.key, this.label = 'GO !'});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(label),
+      tween: Tween(begin: 0.2, end: 1),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.elasticOut,
+      builder: (context, t, child) => Transform.rotate(
+        angle: -0.08 * t,
+        child: Transform.scale(scale: t, child: child),
+      ),
+      child: SizedBox.square(
+        dimension: 190,
+        child: Stack(alignment: Alignment.center, children: [
+          const Positioned.fill(child: CustomPaint(painter: _StarBurstPainter())),
+          StrokeText(
+            label,
+            strokeColor: TouchlyColors.ink,
+            strokeWidth: 9,
+            style: const TextStyle(fontFamily: TouchlyFonts.display, fontSize: 56, color: Colors.white),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _StarBurstPainter extends CustomPainter {
+  const _StarBurstPainter();
+
+  Path _star(Offset c, double r, double inner, int spikes) {
+    final p = Path();
+    for (var i = 0; i < spikes * 2; i++) {
+      final a = -math.pi / 2 + i * math.pi / spikes;
+      final rr = i.isEven ? r : r * inner;
+      final pt = c + Offset(math.cos(a) * rr, math.sin(a) * rr);
+      i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
+    }
+    return p..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    canvas.drawPath(_star(c + const Offset(0, 6), r, 0.72, 16), Paint()..color = TouchlyColors.ink);
+    canvas.drawPath(_star(c, r, 0.72, 16), Paint()..color = TouchlyColors.brandRed);
+    canvas.drawPath(_star(c, r * 0.86, 0.74, 16), Paint()..color = TouchlyColors.burstYellow);
+    canvas.drawPath(_star(c, r * 0.66, 0.8, 16), Paint()..color = TouchlyColors.brandYellow);
+  }
+
+  @override
+  bool shouldRepaint(_StarBurstPainter old) => false;
+}
+
+/// Mèche du temps de réponse : la bombe se consume jusqu'à la révélation.
+class FuseTimerBar extends StatelessWidget {
+  final int secondsLeft;
+  final double progress; // 1 → 0
+  const FuseTimerBar({super.key, required this.secondsLeft, required this.progress});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 4),
+      child: Row(children: [
+        const Text('💣', style: TextStyle(fontSize: 26)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+              'À vos mains !',
+              style: TextStyle(
+                fontFamily: TouchlyFonts.card,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: TouchlyColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            LayoutBuilder(builder: (context, c) {
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: progress.clamp(0.0, 1.0)),
+                duration: const Duration(milliseconds: 950),
+                curve: Curves.linear,
+                builder: (context, p, _) => SizedBox(
+                  height: 16,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: TouchlyColors.ink.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: TouchlyColors.ink, width: 2),
+                      ),
+                    ),
+                    Container(
+                      width: math.max(16, c.maxWidth * p),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [TouchlyColors.brandRed, TouchlyColors.burstYellow, TouchlyColors.brandYellow],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: TouchlyColors.ink, width: 2),
+                      ),
+                    ),
+                    Positioned(
+                      left: math.max(16, c.maxWidth * p) - 12,
+                      top: -6,
+                      child: const Text('✨', style: TextStyle(fontSize: 18)),
+                    ),
+                  ]),
+                ),
+              );
+            }),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+          child: Text(
+            '$secondsLeft',
+            key: ValueKey(secondsLeft),
+            style: TextStyle(
+              fontFamily: TouchlyFonts.display,
+              fontSize: 34,
+              color: secondsLeft <= 2 ? TouchlyColors.brandRed : TouchlyColors.ink,
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Bandeau « la voix lit » + bouton Passer.
+class ReadingAloudBar extends StatefulWidget {
+  final String label;
+  final VoidCallback onSkip;
+  const ReadingAloudBar({super.key, required this.label, required this.onSkip});
+
+  @override
+  State<ReadingAloudBar> createState() => _ReadingAloudBarState();
+}
+
+class _ReadingAloudBarState extends State<ReadingAloudBar> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+
+  static const _barColors = [TouchlyColors.cardRed, TouchlyColors.cardBlue, TouchlyColors.cardGreen];
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 4),
+      child: Row(children: [
+        SizedBox(
+          width: 44,
+          height: 26,
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) => Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: List.generate(5, (i) {
+                final t = (_ctrl.value + i * 0.17) % 1.0;
+                final h = 7 + (1 - (t - 0.5).abs() * 2) * 19;
+                return Container(
+                  width: 5,
+                  height: h,
+                  decoration: BoxDecoration(
+                    color: _barColors[i % 3],
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            widget.label,
+            style: const TextStyle(
+              fontFamily: TouchlyFonts.card,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              color: TouchlyColors.ink,
+            ),
+          ),
+        ),
+        StickerButton(
+          label: 'Passer',
+          icon: Icons.skip_next_rounded,
+          height: 38,
+          expand: false,
+          color: TouchlyColors.brandYellow,
+          onTap: widget.onSkip,
+        ),
+      ]),
+    );
+  }
+}
+
+/// Étape en cours (lecture, GO, réponses, révélation).
+class GameStepChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  const GameStepChip({super.key, required this.label, required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+      child: StickerBadge(
+        key: ValueKey(label),
+        label: label.toUpperCase(),
+        icon: icon,
+        color: color,
+        fontSize: 12.5,
+        angle: -0.025,
+      ),
+    );
+  }
+}
+
+/// Bandeau « Temps écoulé ».
+class TimeUpSticker extends StatelessWidget {
+  const TimeUpSticker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 20, depth: 4),
+      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text('⏰', style: TextStyle(fontSize: 20)),
+        SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            'Temps écoulé ! Voici la réponse…',
+            style: TextStyle(
+              fontFamily: TouchlyFonts.card,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              color: Colors.white,
+            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// « Le savais-tu ? » : l'anecdote sur une carte blanche, source en bas.
+class AnecdoteSticker extends StatefulWidget {
+  final String anecdote;
+  final String? source;
+  final String? sourceUrl;
+
+  const AnecdoteSticker({super.key, required this.anecdote, this.source, this.sourceUrl});
+
+  @override
+  State<AnecdoteSticker> createState() => _AnecdoteStickerState();
+}
+
+class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 550));
+  late final Animation<double> _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
+      .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 350), () {
+      if (mounted) _ctrl.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openSource() async {
+    final uri = Uri.tryParse(widget.sourceUrl?.trim() ?? '');
+    if (uri == null || !uri.hasScheme) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Échec silencieux : pas critique, on ne bloque pas la partie.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSource = widget.source != null && widget.source!.trim().isNotEmpty;
+    final hasLink = widget.sourceUrl != null && widget.sourceUrl!.trim().isNotEmpty;
+
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 4, bottom: 16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.6, end: 1.0),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.elasticOut,
+                builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: touchlySticker(
+                    color: TouchlyColors.brandYellow,
+                    shape: BoxShape.circle,
+                    borderWidth: 2.5,
+                    depth: 2.5,
+                  ),
+                  child: const Center(child: Text('💡', style: TextStyle(fontSize: 19))),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Le savais-tu ?',
+                  style: TextStyle(
+                    fontFamily: TouchlyFonts.card,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 19,
+                    color: TouchlyColors.ink,
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Text(
+              widget.anecdote,
+              style: const TextStyle(
+                color: TouchlyColors.ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                height: 1.42,
+              ),
+            ),
+            if (hasSource) ...[
+              const SizedBox(height: 12),
+              Container(height: 2, color: TouchlyColors.ink.withOpacity(0.08)),
+              const SizedBox(height: 10),
+              GestureDetector(
+                onTap: hasLink ? _openSource : null,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(
+                    hasLink ? Icons.link_rounded : Icons.info_outline_rounded,
+                    size: 14,
+                    color: TouchlyColors.cardBlue,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      'Source : ${widget.source}',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: TouchlyColors.cardBlue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        decoration: hasLink ? TextDecoration.underline : TextDecoration.none,
+                        decorationColor: TouchlyColors.cardBlue,
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fond plein écran des pages de jeu (chargement, message).
+class GameFullScreen extends StatelessWidget {
+  final Widget child;
+  const GameFullScreen({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      Scaffold(body: TouchlyBackground(child: SafeArea(child: child)));
+}
+
+/// Mise en page de l'écran de jeu.
+/// - Téléphone et tablette en portrait : la carte, puis les commandes dessous.
+/// - Écran large en paysage (tablette) : la carte à gauche, les commandes à
+///   droite, pour tout voir sans faire défiler.
+class GameStageLayout extends StatelessWidget {
+  final Widget card;
+  final List<Widget> controls;
+  final EdgeInsets padding;
+
+  const GameStageLayout({
+    super.key,
+    required this.card,
+    required this.controls,
+    required this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 840 && c.maxWidth > c.maxHeight * 1.15;
+      final Widget body = wide
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 11, child: card),
+              const SizedBox(width: 28),
+              Expanded(
+                flex: 9,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(children: controls),
+                ),
+              ),
+            ])
+          : ConstrainedBox(
+              // En portrait sur tablette, la carte garde une taille de « vraie carte ».
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(children: [card, const SizedBox(height: 18), ...controls]),
+            );
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: padding,
+        child: Center(child: body),
+      );
+    });
+  }
+}

@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:touchly/core/models/app_theme.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/features/economy/adult_content_gate.dart';
 import 'package:touchly/features/economy/data/economy_repository.dart';
 import 'package:touchly/features/economy/economy_rules.dart';
 import 'package:touchly/features/economy/models/theme_progress.dart';
+import 'package:touchly/features/economy/models/wallet.dart';
+import 'package:touchly/features/economy/unlock_flow.dart';
 import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/features/game/models/game_end_info.dart';
 import 'package:touchly/features/game/pages/game_play_page.dart';
@@ -13,6 +16,7 @@ import 'package:touchly/features/game/pages/player_setup_page.dart';
 import 'package:touchly/features/mix/data/mix_game_builder.dart';
 import 'package:touchly/features/mix/widgets/mix_widgets.dart';
 import 'package:touchly/features/store/pages/theme_store_page.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Thème "d'affichage" de Touchly Mix (en-têtes, fin de partie).
 AppTheme mixDisplayTheme({String id = 'touchly-mix'}) =>
@@ -78,6 +82,8 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
 
   List<AppTheme> _owned = [];
   List<AppTheme> _locked = [];
+  Wallet _wallet = Wallet.empty;
+  String? _unlockingId;
   Map<String, ThemeProgress> _progress = {};
   bool _loading = true;
   bool _loadError = false;
@@ -116,9 +122,11 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
       final results = await Future.wait([
         _repo.fetchThemesByIds(progress.keys.toList()),
         _repo.fetchActiveThemes(),
+        _repo.fetchWallet(),
       ]);
-      final owned = results[0]..sort((a, b) => a.name.compareTo(b.name));
-      final locked = results[1].where((t) => !progress.containsKey(t.id)).toList();
+      final owned = (results[0] as List<AppTheme>)..sort((a, b) => a.name.compareTo(b.name));
+      final locked = (results[1] as List<AppTheme>).where((t) => !progress.containsKey(t.id)).toList();
+      final wallet = results[2] as Wallet;
       if (!mounted) return;
 
       // On ne garde que les choix encore valides (thème toujours débloqué).
@@ -131,6 +139,7 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
         _progress = progress;
         _owned = owned;
         _locked = locked;
+        _wallet = wallet;
         _picks = picks;
         _step = allPicked ? _MixStep.recap : _MixStep.pick;
         _current = allPicked ? 0 : picks.indexWhere((p) => p == null);
@@ -158,13 +167,46 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
 
   // ── Navigation entre les étapes ───────────────────────────
 
-  void _select(AppTheme theme) {
+  Future<void> _select(AppTheme theme) async {
     if (_availableOf(theme) == 0) {
       showTouchlySnack(context, 'Ce thème n\'a pas encore de question disponible.', error: true);
       return;
     }
+    // Thème 18+ : déclaration de majorité avant le premier accès.
+    if (theme.isAdult && !await AdultContentGate.ensure(context, theme: theme)) return;
+    if (!mounted) return;
     HapticFeedback.selectionClick();
     setState(() => _picks[_current] = theme.id);
+  }
+
+  // ── Thèmes déblocables avec les points ────────────────────
+
+  /// Thèmes en vente, non possédés, payants et à la portée du solde actuel.
+  List<AppTheme> get _unlockable => [
+        for (final t in _locked)
+          if (t.pointPrice > 0 && t.pointPrice <= _wallet.balance) t,
+      ]..sort((a, b) => a.pointPrice != b.pointPrice ? a.pointPrice.compareTo(b.pointPrice) : a.name.compareTo(b.name));
+
+  /// Prix du thème le moins cher encore hors de portée.
+  int? get _nextPrice {
+    final out = [for (final t in _locked) if (t.pointPrice > _wallet.balance) t.pointPrice]..sort();
+    return out.isEmpty ? null : out.first;
+  }
+
+  Future<void> _unlockFromMix(AppTheme theme) async {
+    final result = await UnlockFlow.unlockTheme(
+      context,
+      theme,
+      balance: _wallet.balance,
+      onBusy: (busy) => setState(() => _unlockingId = busy ? theme.id : null),
+      onBuyPoints: _openStore,
+    );
+    if (result?.ok != true || !mounted) return;
+    await _load();
+    // Le thème tout juste débloqué est choisi pour le joueur en cours.
+    if (mounted && _step == _MixStep.pick && _availableOf(theme) > 0) {
+      setState(() => _picks[_current] = theme.id);
+    }
   }
 
   void _validate() {
@@ -281,60 +323,37 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
     _launch(result);
   }
 
+  /// Mélange court ou thème épuisé : au lieu d'un avertissement, une
+  /// invitation à finir la partie pour gagner des points.
   Future<bool> _showStockDialog(MixResult r) async {
-    final lines = <String>[
-      if (r.questionCount == 0)
-        'Aucune question n\'est disponible dans ce mélange.'
-      else if (r.isShort)
-        'Ce mélange contient ${r.questionCount} question${r.questionCount > 1 ? 's' : ''} '
-            '(une partie complète en compte ${EconomyRules.questionsPerGame}).',
-      for (final t in r.emptyThemes) '${t.emoji}  ${t.name} n\'a plus de question disponible.',
-      for (final t in r.shortThemes)
-        '${t.emoji}  ${t.name} a peu de questions disponibles : il sera moins représenté.',
-    ];
-    final canPlay = r.questionSet != null;
-
-    final res = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: TouchlyColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Row(children: [
-          Text('🧐', style: TextStyle(fontSize: 22)),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text('Petit souci de stock',
-                style: TextStyle(color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+    if (r.questionSet == null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Ces thèmes sont tout joués ! 🎉',
+              style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontWeight: FontWeight.w900, fontSize: 18, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
+          content: const Text(
+            'Il n\'y a plus de question disponible dans ce mélange. Choisissez d\'autres thèmes, '
+            'ou ajoutez des questions dans la boutique.',
+            style: TextStyle(color: TouchlyColors.textSub, height: 1.4),
           ),
-        ]),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(l, style: const TextStyle(color: TouchlyColors.textSub, height: 1.4)),
-            ),
-          const SizedBox(height: 4),
-          const Text(
-            'Astuce : ajoute des questions à un thème dans la boutique (+25 questions).',
-            style: TextStyle(color: TouchlyColors.textSub, fontSize: 12, height: 1.4),
-          ),
-        ]),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Modifier la sélection',
-                style: TextStyle(color: TouchlyColors.textSub, fontWeight: FontWeight.w700)),
-          ),
-          if (canPlay)
+          actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Jouer quand même',
-                  style: TextStyle(color: TouchlyColors.yellow, fontWeight: FontWeight.w900)),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK', style: TextStyle(color: TouchlyColors.yellow, fontWeight: FontWeight.w900)),
             ),
-        ],
-      ),
+          ],
+        ),
+      );
+      return false;
+    }
+    return showMixRewardInvite(
+      context,
+      questionCount: r.questionCount,
+      balance: _wallet.balance,
+      affordableThemes: _unlockable,
+      nextPrice: _nextPrice,
     );
-    return res ?? false;
   }
 
   void _launch(MixResult result) {
@@ -388,7 +407,9 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
         backgroundColor: TouchlyColors.bgDeep,
         body: TouchlyBackground(
           child: SafeArea(
-            child: _loading
+            child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.content,
+                child: _loading
                 ? const Center(child: CircularProgressIndicator(color: TouchlyColors.yellow, strokeWidth: 2.5))
                 : _loadError
                     ? MixMessage(
@@ -427,6 +448,7 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
                               child: _buildStep(),
                             ),
                           ),
+              ),
           ),
         ),
       ),
@@ -488,8 +510,8 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   RichText(
                     text: TextSpan(
-                      style: const TextStyle(
-                          color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900, height: 1.15),
+                      style: const TextStyle(fontFamily: TouchlyFonts.card, 
+                          color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900, height: 1.15, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))]),
                       children: [
                         const TextSpan(text: 'Au tour de '),
                         TextSpan(text: _currentName, style: const TextStyle(color: TouchlyColors.yellow)),
@@ -534,10 +556,12 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-                  child: MixLockedThemes(
-                    themes: _locked,
-                    onTap: () => showTouchlySnack(
-                        context, 'Ce thème se débloque avec tes points dans la boutique.'),
+                  child: MixUnlockableThemes(
+                    balance: _wallet.balance,
+                    themes: _unlockable,
+                    nextPrice: _nextPrice,
+                    busyId: _unlockingId,
+                    onUnlock: _unlockFromMix,
                   ),
                 ),
               ),
@@ -568,7 +592,7 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
           children: [
             const Text('Votre mélange est prêt !',
-                style: TextStyle(color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+                style: TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 26, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
             const SizedBox(height: 4),
             Text(
               '$_count joueurs · $distinct thème${distinct > 1 ? 's' : ''} · '

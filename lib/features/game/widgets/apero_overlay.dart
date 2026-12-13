@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 /// Mode Apéro : annonce animée "🍻 X distribue une gorgée !".
 /// Se ferme d'un tap ou automatiquement au bout de quelques secondes.
@@ -116,35 +118,25 @@ class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMi
               ScaleTransition(
                 scale: CurvedAnimation(parent: _clink, curve: const Interval(0.35, 1, curve: Curves.elasticOut)),
                 child: Column(children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: TouchlyColors.amber.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: TouchlyColors.amber.withOpacity(0.6)),
-                    ),
-                    child: const Text('🍻  MODE APÉRO',
-                        style: TextStyle(
-                            color: TouchlyColors.amber, fontSize: 11,
-                            fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-                  ),
+                  const StickerBadge(label: '🍻  MODE APÉRO', fontSize: 14, angle: -0.04),
                   const SizedBox(height: 14),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 28),
-                    child: Text(
+                    child: StrokeText(
                       widget.winnerName,
-                      textAlign: TextAlign.center,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: TouchlyColors.yellow, fontSize: 34,
-                          fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                      strokeColor: TouchlyColors.ink,
+                      strokeWidth: 8,
+                      style: const TextStyle(fontFamily: TouchlyFonts.card,
+                          color: TouchlyColors.yellow, fontSize: 36,
+                          fontWeight: FontWeight.w800),
                     ),
                   ),
                   const SizedBox(height: 6),
                   const Text('distribue une gorgée !',
-                      style: TextStyle(
-                          color: TouchlyColors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                      style: TextStyle(fontFamily: TouchlyFonts.card,
+                          color: TouchlyColors.white, fontSize: 23, fontWeight: FontWeight.w800,
+                          shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 3))])),
                   const SizedBox(height: 6),
                   Text('à la personne de son choix',
                       style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.9), fontSize: 14)),
@@ -202,7 +194,7 @@ class _GlassPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFC93C), Color(0xFFF59E0B)],
+          colors: [Color(0xFFFBD31F), Color(0xFFE2B60E)],
         ).createShader(body.outerRect),
     );
     // Reflet
@@ -248,7 +240,7 @@ class _BubblesPainter extends CustomPainter {
       final progress = (t * b[1] + b[3]) % 1.0;
       final x = b[0] * size.width + math.sin(progress * math.pi * 3) * 10;
       final y = size.height * (1 - progress);
-      paint.color = const Color(0xFFFFD166).withOpacity(0.35 * (1 - progress));
+      paint.color = const Color(0xFFFBD31F).withOpacity(0.35 * (1 - progress));
       canvas.drawCircle(Offset(x, y), b[2], paint);
     }
   }

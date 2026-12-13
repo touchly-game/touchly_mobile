@@ -5,21 +5,22 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:touchly/features/home/pages/home_page.dart';
 import 'package:touchly/features/auth/pages/register_page.dart';
 import 'package:touchly/features/auth/pages/forgot_password_page.dart';
+import 'package:touchly/features/auth/widgets/check_email_card.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens Touchly
 // ─────────────────────────────────────────────
-const _bgDark        = Color(0xFF060E30);
+const _bgDark        = Color(0xFF050614);
 const _bgMid         = Color(0xFF0A2A6E);
 const _bgLight       = Color(0xFF1A5AE8);
-const _surface       = Color(0xFF0D3A8E);
 const _surfaceBorder = Color(0xFF1A4DB5);
-const _yellow        = Color(0xFFFFD700);
-const _yellowSoft    = Color(0xFFFFB300);
-const _navy          = Color(0xFF0A1A4E);
+const _yellow        = Color(0xFFFBD31F);
 const _textPrimary   = Color(0xFFFFFFFF);
 const _textSub       = Color(0xFFB3C8F0);
-const _errorColor    = Color(0xFFFF5A7D);
+const _fieldIcon    = Color(0x8C0B1030); // icônes et indices des champs blancs
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -39,6 +40,9 @@ class _LoginPageState extends State<LoginPage>
   bool _obscurePass = true;
   bool _rememberMe  = false;
   String? errorMessage;
+
+  /// Adresse pas encore confirmée : bandeau neutre + « Renvoyer l'e-mail ».
+  String? _unconfirmedEmail;
 
   late final AnimationController _btnCtrl;
   late final Animation<double>   _btnScale;
@@ -111,7 +115,7 @@ class _LoginPageState extends State<LoginPage>
 
   // ── Login ─────────────────────────────────────
   Future<void> login() async {
-    setState(() { errorMessage = null; isLoading = true; });
+    setState(() { errorMessage = null; _unconfirmedEmail = null; isLoading = true; });
     try {
       await Supabase.instance.client.auth.signInWithPassword(
         email:    emailController.text.trim(),
@@ -124,15 +128,28 @@ class _LoginPageState extends State<LoginPage>
         MaterialPageRoute(builder: (_) => const GameHomePage()),
       );
     } on AuthException catch (e) {
-      if (mounted) setState(() => errorMessage = _traduireErreur(e.message));
+      if (mounted && e.message.toLowerCase().contains('email not confirmed')) {
+        setState(() => _unconfirmedEmail = emailController.text.trim());
+      } else if (mounted) {
+        setState(() => errorMessage = _traduireErreur(e.message));
+      }
     } catch (e) {
-      if (mounted) setState(() => errorMessage = "Erreur de connexion");
+      if (mounted) {
+        setState(() => errorMessage = _estErreurReseau(e.toString().toLowerCase())
+            ? "Pas de connexion internet. Vérifie ton réseau puis réessaie."
+            : "Erreur de connexion");
+      }
     }
     if (mounted) setState(() => isLoading = false);
   }
 
   String _traduireErreur(String message) {
     final msg = message.toLowerCase();
+    // Pas d'internet / serveur injoignable : à tester en premier, car le
+    // message technique contient l'adresse ".../auth/v1/token" et était
+    // pris à tort pour un « lien expiré ».
+    if (_estErreurReseau(msg))
+      return "Pas de connexion internet. Vérifie ton réseau puis réessaie.";
     if (msg.contains('invalid login credentials') ||
         msg.contains('invalid email or password'))
       return "Email ou mot de passe incorrect.";
@@ -145,10 +162,19 @@ class _LoginPageState extends State<LoginPage>
     if (msg.contains('network') || msg.contains('connection'))
       return "Problème de connexion. Vérifie ton réseau.";
     if (msg.contains('invalid email')) return "Adresse email invalide.";
-    if (msg.contains('token') || msg.contains('expired'))
+    if (msg.contains('token has expired') || msg.contains('expired') || msg.contains('invalid token'))
       return "Lien expiré. Demande un nouveau lien de réinitialisation.";
     return "Une erreur est survenue. Réessaie.";
   }
+
+  static bool _estErreurReseau(String msg) =>
+      msg.contains('socketexception') ||
+      msg.contains('failed host lookup') ||
+      msg.contains('clientexception') ||
+      msg.contains('connection refused') ||
+      msg.contains('connection reset') ||
+      msg.contains('network is unreachable') ||
+      msg.contains('timeoutexception');
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +204,8 @@ class _LoginPageState extends State<LoginPage>
             GestureDetector(
               onTap: () => FocusScope.of(context).unfocus(),
               child: SafeArea(
+                child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.form,
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -192,9 +220,10 @@ class _LoginPageState extends State<LoginPage>
                           const _LogoHeader(),
                           const SizedBox(height: 20),
 
-                          const Text('Bon retour !', style: TextStyle(
+                          const Text('Bon retour !', style: TextStyle(fontFamily: TouchlyFonts.card, 
                             fontSize: 32, fontWeight: FontWeight.w900,
                             color: _textPrimary, letterSpacing: -0.5,
+                          shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
                           )),
                           const SizedBox(height: 8),
                           const Text("Reconnecte-toi et reprends l'aventure",
@@ -203,28 +232,29 @@ class _LoginPageState extends State<LoginPage>
                           const SizedBox(height: 30),
 
                           // ── Formulaire (effet glass) ────────
-                          ClipRRect(
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(28),
+                              boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
+                            ),
+                            child: ClipRRect(
                             borderRadius: BorderRadius.circular(28),
                             child: BackdropFilter(
                               filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                               child: Container(
                                 padding: const EdgeInsets.all(24),
                                 decoration: BoxDecoration(
-                                  color: _surface.withOpacity(0.65),
+                                  color: TouchlyColors.surface,
                                   borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                      color: Colors.white.withOpacity(0.14), width: 1),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.3),
-                                      blurRadius: 30, offset: const Offset(0, 12),
-                                    ),
-                                  ],
+                                  border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (errorMessage != null) ...[
+                                    if (_unconfirmedEmail != null) ...[
+                                      UnconfirmedEmailBanner(email: _unconfirmedEmail!),
+                                      const SizedBox(height: 20),
+                                    ] else if (errorMessage != null) ...[
                                       _ErrorBanner(message: errorMessage!),
                                       const SizedBox(height: 20),
                                     ],
@@ -258,7 +288,7 @@ class _LoginPageState extends State<LoginPage>
                                           _obscurePass
                                               ? Icons.visibility_off_outlined
                                               : Icons.visibility_outlined,
-                                          color: _textSub, size: 20,
+                                          color: _fieldIcon, size: 20,
                                         ),
                                         onPressed: () =>
                                             setState(() => _obscurePass = !_obscurePass),
@@ -336,6 +366,7 @@ class _LoginPageState extends State<LoginPage>
                               ),
                             ),
                           ),
+                          ),
 
                           const SizedBox(height: 26),
                           const _OrDivider(),
@@ -355,6 +386,7 @@ class _LoginPageState extends State<LoginPage>
                     ),
                   ),
                 ),
+              ),
               ),
             ),
           ],
@@ -503,32 +535,14 @@ class _RegisterCalloutState extends State<_RegisterCallout>
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(22, 20, 18, 20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_yellow.withOpacity(0.14), _yellowSoft.withOpacity(0.05)],
-            ),
-            border: Border.all(color: _yellow.withOpacity(0.45), width: 1.4),
-            boxShadow: [
-              BoxShadow(
-                color: _yellow.withOpacity(0.18),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
+          decoration: touchlySticker(color: TouchlyColors.yellow, radius: 22, depth: 5),
           child: Row(
             children: [
               Container(
                 width: 46, height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(colors: [_yellow, _yellowSoft]),
-                ),
+                decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 2.5),
                 child: const Icon(Icons.person_add_alt_1_rounded,
-                    color: _navy, size: 22),
+                    color: TouchlyColors.ink, size: 22),
               ),
               const SizedBox(width: 16),
               const Expanded(
@@ -537,14 +551,15 @@ class _RegisterCalloutState extends State<_RegisterCallout>
                   children: [
                     Text('Nouveau sur Touchly ?',
                         style: TextStyle(
-                          color: _textPrimary, fontSize: 15.5,
+                          fontFamily: TouchlyFonts.card,
+                          color: TouchlyColors.ink, fontSize: 16.5,
                           fontWeight: FontWeight.w800,
                         )),
                     SizedBox(height: 3),
                     Text('Crée ton compte en quelques secondes',
                         style: TextStyle(
-                          color: _textSub, fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
+                          color: TouchlyColors.ink, fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                         )),
                   ],
                 ),
@@ -552,12 +567,12 @@ class _RegisterCalloutState extends State<_RegisterCallout>
               const SizedBox(width: 8),
               Container(
                 width: 34, height: 34,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.10),
+                  color: TouchlyColors.ink,
                 ),
                 child: const Icon(Icons.arrow_forward_rounded,
-                    color: _yellow, size: 18),
+                    color: TouchlyColors.yellow, size: 18),
               ),
             ],
           ),
@@ -573,12 +588,18 @@ class _RegisterCalloutState extends State<_RegisterCallout>
 class _TLabel extends StatelessWidget {
   final String text;
   const _TLabel(this.text);
+
   @override
-  Widget build(BuildContext context) => Text(text,
-      style: const TextStyle(
-        fontSize: 13, fontWeight: FontWeight.w700,
-        color: _textSub, letterSpacing: 0.3,
-      ));
+  Widget build(BuildContext context) => Text(
+        text,
+        style: const TextStyle(
+          fontFamily: TouchlyFonts.card,
+          fontWeight: FontWeight.w800,
+          fontSize: 14.5,
+          color: Colors.white,
+          shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
+        ),
+      );
 }
 
 class _TField extends StatelessWidget {
@@ -613,23 +634,23 @@ class _TField extends StatelessWidget {
     textInputAction: textInputAction,
     onSubmitted:     onSubmitted,
     style: const TextStyle(
-        color: _textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
-    cursorColor: _yellow,
+        color: TouchlyColors.ink, fontSize: 15, fontWeight: FontWeight.w600),
+    cursorColor: TouchlyColors.ink,
     decoration: InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: _textSub, fontSize: 14),
+      hintStyle: const TextStyle(color: _fieldIcon, fontSize: 14),
       filled: true,
-      fillColor: Colors.white.withOpacity(0.05),
-      prefixIcon: Icon(prefixIcon, color: _textSub, size: 20),
+      fillColor: Colors.white,
+      prefixIcon: Icon(prefixIcon, color: _fieldIcon, size: 20),
       suffixIcon: suffix,
       contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.14), width: 1),
+        borderSide: const BorderSide(color: TouchlyColors.ink, width: 2.5),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: _yellow, width: 1.5),
+        borderSide: const BorderSide(color: TouchlyColors.brandYellowDeep, width: 3),
       ),
     ),
   );
@@ -639,11 +660,11 @@ class _TField extends StatelessWidget {
 //  Bouton principal
 // ─────────────────────────────────────────────
 class _AnimatedButton extends StatelessWidget {
-  final String              label;
-  final bool                isLoading;
+  final String label;
+  final bool isLoading;
   final AnimationController btnCtrl;
-  final Animation<double>   btnScale;
-  final VoidCallback?       onTap;
+  final Animation<double> btnScale;
+  final VoidCallback? onTap;
 
   const _AnimatedButton({
     required this.label,
@@ -654,37 +675,12 @@ class _AnimatedButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => ScaleTransition(
-    scale: btnScale,
-    child: GestureDetector(
-      onTapDown:  (_) => btnCtrl.forward(),
-      onTapUp:    (_) { btnCtrl.reverse(); onTap?.call(); },
-      onTapCancel: () => btnCtrl.reverse(),
-      child: Container(
-        width: double.infinity, height: 58,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(17),
-          gradient: isLoading
-              ? null
-              : const LinearGradient(colors: [_yellow, _yellowSoft]),
-          color: isLoading ? _surfaceBorder : null,
-          boxShadow: isLoading ? null : [BoxShadow(
-            color: _yellow.withOpacity(0.5),
-            blurRadius: 26, offset: const Offset(0, 8),
-          )],
-        ),
-        child: Center(
-          child: isLoading
-              ? const SizedBox(width: 22, height: 22,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2.5, color: _textPrimary))
-              : Text(label, style: const TextStyle(
-              color: _navy, fontSize: 16.5,
-              fontWeight: FontWeight.w900, letterSpacing: 0.3)),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => StickerButton(
+        label: label,
+        loading: isLoading,
+        height: 58,
+        onTap: isLoading ? null : onTap,
+      );
 }
 
 class _ErrorBanner extends StatelessWidget {
@@ -693,21 +689,18 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-    decoration: BoxDecoration(
-      color: _errorColor.withOpacity(0.15),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _errorColor.withOpacity(0.4), width: 1),
-    ),
-    child: Row(children: [
-      const Icon(Icons.error_outline_rounded, color: _errorColor, size: 18),
-      const SizedBox(width: 10),
-      Expanded(child: Text(message, style: const TextStyle(
-        color: _errorColor, fontSize: 13, fontWeight: FontWeight.w500,
-      ))),
-    ]),
-  );
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 16, depth: 3),
+        child: Row(children: [
+          const Icon(Icons.error_rounded, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      );
 }
 
 // ─────────────────────────────────────────────

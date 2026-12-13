@@ -128,23 +128,23 @@ class _StickyHandsSceneState extends State<StickyHandsScene>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: RadialGradient(colors: [
-                          const Color(0xFFFFD700).withOpacity(0.22 + 0.12 * grab),
-                          const Color(0xFFFFD700).withOpacity(0),
+                          const Color(0xFFFBD31F).withOpacity(0.22 + 0.12 * grab),
+                          const Color(0xFFFBD31F).withOpacity(0),
                         ]),
                       ),
                     ),
                   ),
                   // Carte au centre
                   Positioned(
-                    left: dx + (_cardCenter.dx - 32) * k,
-                    top: (_cardCenter.dy - 44) * k,
-                    width: 64 * k,
-                    height: 88 * k,
+                    left: dx + (_cardCenter.dx - 41) * k,
+                    top: (_cardCenter.dy - 41) * k,
+                    width: 82 * k,
+                    height: 82 * k,
                     child: Transform.rotate(
                       angle: -6 * math.pi / 180,
                       child: Transform.scale(
                         scale: 1 - 0.04 * grab,
-                        child: _MiniQuestionCard(scale: k),
+                        child: _CardBack(scale: k),
                       ),
                     ),
                   ),
@@ -193,54 +193,28 @@ class _StickyHandsSceneState extends State<StickyHandsScene>
   }
 }
 
-class _MiniQuestionCard extends StatelessWidget {
+class _CardBack extends StatelessWidget {
   final double scale;
-  const _MiniQuestionCard({required this.scale});
+  const _CardBack({required this.scale});
+
+  /// Le dos d'une carte Touchly (logo sur rayons bleus).
+  static const asset = 'lib/assets/images/cards/card_back.png';
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10 * scale),
+        borderRadius: BorderRadius.circular(13 * scale),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.3),
-            blurRadius: 14 * scale,
-            offset: Offset(0, 6 * scale),
-          ),
+          BoxShadow(color: const Color(0xFF0B1030), offset: Offset(0, 4 * scale)),
+          BoxShadow(color: Colors.black.withOpacity(0.25), blurRadius: 14 * scale, offset: Offset(0, 8 * scale)),
         ],
       ),
-      padding: EdgeInsets.all(4 * scale),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(7 * scale),
-          border: Border.all(color: const Color(0xFFFFD700), width: 2 * scale),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '?',
-              style: TextStyle(
-                color: const Color(0xFF0A1A4E),
-                fontSize: 30 * scale,
-                fontWeight: FontWeight.w900,
-                height: 1,
-              ),
-            ),
-            SizedBox(height: 4 * scale),
-            Text(
-              'TOUCHLY',
-              style: TextStyle(
-                color: const Color(0xFF1A5AE8),
-                fontSize: 6.5 * scale,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2 * scale,
-              ),
-            ),
-          ],
-        ),
+      padding: EdgeInsets.all(3 * scale),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10 * scale),
+        child: Image.asset(asset, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
       ),
     );
   }

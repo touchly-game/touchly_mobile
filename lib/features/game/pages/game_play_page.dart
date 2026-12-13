@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:touchly/core/models/app_theme.dart';
 import 'package:touchly/core/models/question.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/features/economy/adult_content_gate.dart';
 import 'package:touchly/features/economy/data/economy_repository.dart';
 import 'package:touchly/features/economy/economy_rules.dart';
 import 'package:touchly/features/economy/widgets/game_reward_bar.dart';
@@ -15,23 +18,15 @@ import 'package:touchly/features/game/models/preset_question_set.dart';
 import 'package:touchly/features/game/pages/game_over_page.dart';
 import 'package:touchly/features/game/widgets/apero_overlay.dart';
 import 'package:touchly/features/game/widgets/end_of_round_sheet.dart';
+import 'package:touchly/features/game/widgets/physical_card.dart';
 import 'package:touchly/features/game/widgets/round_events_zone.dart';
 import 'package:touchly/features/game/widgets/score_floating_handle.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 // ─────────────────────────────────────────────
 //  Design tokens Touchly
 // ─────────────────────────────────────────────
-const _bgLight       = TouchlyColors.bgLight;
-const _yellow        = TouchlyColors.yellow;
-const _navy          = TouchlyColors.navy;
 const _textPrimary   = TouchlyColors.white;
 const _textSub       = TouchlyColors.textSub;
-const _correct       = TouchlyColors.correct;
-const _answerA       = TouchlyColors.answerA;
-const _answerB       = TouchlyColors.answerB;
-const _answerC       = TouchlyColors.answerC;
-const _warn          = TouchlyColors.warn;
 
 // ─────────────────────────────────────────────
 //  GamePlayPage — Maître du jeu
@@ -96,7 +91,13 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
   int get _demoOffset => widget.startQuestionIndex;
 
   /// Nombre de questions prévues pour cette partie (≤ 15).
-  int get _target => _demoOffset + _questions.length;
+  /// En Touchly Mix, c'est le serveur qui le fixe (points proportionnels).
+  int get _target => _mixTarget ?? (_demoOffset + _questions.length);
+
+  /// Touchly Mix : nombre de questions prévues, fixé par le serveur.
+  int? _mixTarget;
+
+  bool get _isMix => widget.presetQuestions?.isMix ?? false;
 
   /// Questions déjà terminées (manche en cours non comprise).
   int get _played => _demoOffset + _index;
@@ -128,10 +129,35 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
     if (mounted) setState(() {});
   }
 
+  /// Thème 18+ (partie classique ou dans un mix) : la déclaration de
+  /// majorité est exigée avant de charger la moindre question.
+  bool get _hasAdultContent =>
+      widget.theme.isAdult || (widget.presetQuestions?.originThemes.values.any((t) => t.isAdult) ?? false);
+
   Future<void> _loadQuestions() async {
+    if (_hasAdultContent) {
+      await WidgetsBinding.instance.endOfFrame; // écran prêt avant d'ouvrir une fenêtre
+      if (!mounted) return;
+      final ok = await AdultContentGate.ensure(context, theme: widget.theme);
+      if (!mounted) return;
+      if (!ok) {
+        Navigator.of(context).pop();
+        return;
+      }
+    }
     final preset = widget.presetQuestions;
     if (preset != null) {
-      _sessionId = await _repo.startGameSession(preset.sessionThemeId);
+      if (preset.isMix) {
+        final start = await _repo.startMixGameSession(preset.mixThemeIds);
+        _sessionId = start?.sessionId;
+        _mixTarget = start?.target;
+        if (start != null && start.target != preset.questions.length) {
+          debugPrint('Touchly Mix : ${preset.questions.length} questions préparées, '
+              '${start.target} prévues par le serveur.');
+        }
+      } else {
+        _sessionId = await _repo.startGameSession(preset.sessionThemeId);
+      }
       if (!mounted) return;
       setState(() {
         _questions = preset.questions.take(EconomyRules.questionsPerGame).toList();
@@ -140,7 +166,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
       });
       if (_questions.isNotEmpty) {
         _slideCtrl.forward();
-        _flow.startQuestionFlow(_questions.first.questionText);
+        _flow.startQuestionFlow(SpokenQuestion.fromQuestion(_questions.first));
       }
       return;
     }
@@ -172,7 +198,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
 
       if (_questions.isNotEmpty) {
         _slideCtrl.forward();
-        _flow.startQuestionFlow(_questions.first.questionText);
+        _flow.startQuestionFlow(SpokenQuestion.fromQuestion(_questions.first));
       }
     } catch (e) {
       debugPrint('Error loading questions: $e');
@@ -208,7 +234,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
       _slideCtrl.reset();
       setState(() => _index++);
       _slideCtrl.forward();
-      _flow.startQuestionFlow(_questions[_index].questionText);
+      _flow.startQuestionFlow(SpokenQuestion.fromQuestion(_questions[_index]));
     } finally {
       _roundBusy = false;
     }
@@ -243,6 +269,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
           reward: reward,
           questionsPlayed: questionsPlayed,
           targetQuestions: _target,
+          proportionalReward: _isMix,
           replayBuilder: widget.replayBuilder,
           replayLabel: widget.replayLabel,
           extraBuilder: extra == null ? null : (ctx) => extra(ctx, info),
@@ -270,16 +297,15 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
         emoji: '😢',
         title: 'Aucune question',
         subtitle: 'Ce thème n\'a pas encore de questions disponibles.',
-        actionLabel: '← Retour',
+        actionLabel: 'Retour',
         onAction: () => Navigator.pop(context),
       );
     }
 
     final q = _questions[_index];
     final state = _flow.state;
-    final answersVisible = state == GameFlowState.answering ||
-        state == GameFlowState.timeUp ||
-        state == GameFlowState.revealing;
+    final canReveal = state == GameFlowState.answering || state == GameFlowState.timeUp;
+    final origin = widget.presetQuestions?.originOf(q);
 
     // La zone "touché avant le GO" est visible pendant toute la manche.
     // Au reveal, on ne la garde que si des joueurs sont déjà exclus.
@@ -292,22 +318,12 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
         if (!didPop) _showExitDialog(context);
       },
       child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(gradient: TouchlyColors.backgroundGradient),
+        body: TouchlyBackground(
           child: Stack(
             children: [
-              Positioned(top: -60, right: -40,
-                  child: Container(width: 200, height: 200,
-                      decoration: BoxDecoration(shape: BoxShape.circle,
-                          color: _yellow.withOpacity(0.07)))),
-              Positioned(bottom: 80, left: -40,
-                  child: Container(width: 160, height: 160,
-                      decoration: BoxDecoration(shape: BoxShape.circle,
-                          color: _bgLight.withOpacity(0.1)))),
-
               SafeArea(
+                child: ResponsiveWidth(
+                maxWidth: TouchlyBreakpoints.wide,
                 child: Column(
                   children: [
                     _GameTopBar(
@@ -318,92 +334,89 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
                       difficulty: q.difficulty,
                       aperoMode: widget.session.aperoMode,
                       contextBadge: widget.contextBadge,
+                      proportionalReward: _isMix,
                       onExit: () => _showExitDialog(context),
                     ),
-
-                    _StepIndicator(state: state),
-
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: _StepIndicator(state: state, readingIndex: _flow.readingIndex),
+                    ),
                     Expanded(
                       child: SlideTransition(
                         position: _slideAnim,
-                        child: SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 90),
-                          child: Column(
-                            children: [
-                              _QuestionCard(
-                                question: q,
-                                theme: widget.theme,
-                                state: state,
-                                origin: widget.presetQuestions?.originOf(q),
+                        child: GameStageLayout(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
+                          card: PhysicalQuestionCard(
+                                key: ValueKey('card-${q.id}'),
+                                number: _played + 1,
+                                question: q.questionText,
+                                answers: [q.answerA, q.answerB, q.answerC],
+                                correctLetter: q.correctAnswer,
+                                showAnswers: true,
+                                revealed: state == GameFlowState.revealing,
+                                readingIndex: _flow.readingIndex,
+                                tag: origin == null ? null : _OriginThemeTag(theme: origin),
+                                overlay: state == GameFlowState.countdown ? const GoBurst() : null,
                               ),
-                              const SizedBox(height: 16),
+                          controls: [
 
                               if (state == GameFlowState.readingQuestion)
-                                _ReadingIndicator(onSkip: _skipIntro),
+                                ReadingAloudBar(
+                                  label: (_flow.readingIndex ?? -1) < 0
+                                      ? 'La voix lit la question…'
+                                      : 'La voix lit les réponses…',
+                                  onSkip: _skipIntro,
+                                ),
+                              if (state == GameFlowState.answering)
+                                FuseTimerBar(
+                                  secondsLeft: _flow.secondsLeft,
+                                  progress: _flow.answerProgress,
+                                ),
+                              if (state == GameFlowState.timeUp) const TimeUpSticker(),
 
-                              if (state == GameFlowState.countdown)
-                                _CountdownDisplay(value: _flow.countdownValue),
+                              if (state == GameFlowState.revealing && q.hasAnecdote) ...[
+                                const SizedBox(height: 4),
+                                AnecdoteSticker(
+                                  key: ValueKey('anecdote-${q.id}'),
+                                  anecdote: q.anecdote!,
+                                  source: q.anecdoteSource,
+                                  sourceUrl: q.anecdoteSourceUrl,
+                                ),
+                              ],
 
-                              if (!answersVisible) ...[
+                              if (showRoundEvents) ...[
                                 const SizedBox(height: 14),
                                 RoundEventsZone(controller: widget.session),
                               ],
 
-                              if (answersVisible) ...[
-                                if (state == GameFlowState.answering)
-                                  _AnswerTimerBar(
-                                    secondsLeft: _flow.secondsLeft,
-                                    progress: _flow.answerProgress,
-                                  ),
-                                if (state == GameFlowState.timeUp) const _TimeUpBanner(),
-                                const SizedBox(height: 14),
-                                ...['A', 'B', 'C'].map((letter) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
-                                      child: _AnswerCard(
-                                        letter: letter,
-                                        text: q.text(letter),
-                                        isCorrect: letter == q.correctAnswer,
-                                        isRevealed: state == GameFlowState.revealing,
-                                      ),
-                                    )),
-
-                                if (state == GameFlowState.revealing && q.hasAnecdote)
-                                  _AnecdoteCard(
-                                    key: ValueKey('anecdote-${q.id}'),
-                                    anecdote: q.anecdote!,
-                                    source: q.anecdoteSource,
-                                    sourceUrl: q.anecdoteSourceUrl,
-                                  ),
-
-                                if (showRoundEvents) ...[
-                                  const SizedBox(height: 6),
-                                  RoundEventsZone(controller: widget.session),
-                                ],
-
-                                const SizedBox(height: 16),
-                                state == GameFlowState.revealing
-                                    ? _ActionButton(
-                                        label: _index >= _questions.length - 1
-                                            ? '🏁  Fin de la partie'
-                                            : '➡️  Manche suivante',
-                                        color: _correct,
-                                        onTap: _nextQuestion,
-                                      )
-                                    : _ActionButton(
-                                        label: '👁️  Révéler la réponse',
-                                        color: _yellow,
-                                        textColor: _navy,
-                                        onTap: _revealAnswer,
-                                      ),
+                              if (state == GameFlowState.revealing) ...[
+                                const SizedBox(height: 18),
+                                StickerButton(
+                                  label: _index >= _questions.length - 1
+                                      ? 'Fin de la partie'
+                                      : 'Manche suivante',
+                                  icon: _index >= _questions.length - 1
+                                      ? Icons.flag_rounded
+                                      : Icons.arrow_forward_rounded,
+                                  color: TouchlyColors.cardGreen,
+                                  textColor: Colors.white,
+                                  onTap: _nextQuestion,
+                                ),
+                              ] else if (canReveal) ...[
+                                const SizedBox(height: 18),
+                                StickerButton(
+                                  label: 'Révéler la réponse',
+                                  icon: Icons.visibility_rounded,
+                                  onTap: _revealAnswer,
+                                ),
                               ],
                             ],
-                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
+              ),
               ),
 
               // ── Badge flottant "Scores" — toujours accessible ──
@@ -423,17 +436,12 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: TouchlyColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Quitter la partie ?',
-            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800)),
-        content: const Text('La progression et les points de cette partie seront perdus.',
-            style: TextStyle(color: _textSub)),
+        title: const Text('Quitter la partie ?'),
+        content: const Text('La progression et les points de cette partie seront perdus.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Continuer',
-                style: TextStyle(color: _yellow, fontWeight: FontWeight.w700)),
+            child: const Text('Continuer'),
           ),
           TextButton(
             onPressed: () {
@@ -441,8 +449,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
               _flow.stop();
               Navigator.pop(context);
             },
-            child: const Text('Quitter',
-                style: TextStyle(color: Color(0xFFFF6B6B), fontWeight: FontWeight.w700)),
+            child: const Text('Quitter', style: TextStyle(color: TouchlyColors.error)),
           ),
         ],
       ),
@@ -461,6 +468,7 @@ class _GameTopBar extends StatelessWidget {
   final int difficulty;
   final bool aperoMode;
   final String? contextBadge;
+  final bool proportionalReward;
   final VoidCallback onExit;
 
   const _GameTopBar({
@@ -471,81 +479,69 @@ class _GameTopBar extends StatelessWidget {
     required this.difficulty,
     required this.aperoMode,
     this.contextBadge,
+    this.proportionalReward = false,
     required this.onExit,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
       child: Column(children: [
         Row(children: [
-          GestureDetector(
+          Pressable(
             onTap: onExit,
             child: Container(
-              width: 38, height: 38,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+                shape: BoxShape.circle,
+                color: TouchlyColors.ink.withOpacity(0.35),
+                border: Border.all(color: Colors.white.withOpacity(0.85), width: 2),
+                boxShadow: const [BoxShadow(color: Color(0x8C000000), offset: Offset(0, 3))],
               ),
-              child: const Icon(Icons.close_rounded, color: _textPrimary, size: 18),
+              child: const Icon(Icons.close_rounded, color: _textPrimary, size: 21),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
+          ThemeThumb(theme: theme, size: 38, radius: 12),
+          const SizedBox(width: 9),
           Expanded(
-            child: Row(children: [
-              Text(theme.emoji, style: const TextStyle(fontSize: 14)),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(theme.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: _textPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(width: 6),
-              ...List.generate(3, (i) => Icon(
-                    Icons.star_rounded, size: 12,
-                    color: i < difficulty ? _yellow : Colors.white.withOpacity(0.2),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(theme.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: TouchlyFonts.card,
+                    fontWeight: FontWeight.w800,
+                    color: _textPrimary,
+                    fontSize: 15.5,
+                    shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
                   )),
-              if (aperoMode) ...[
-                const SizedBox(width: 6),
-                const Text('🍻', style: TextStyle(fontSize: 14)),
-              ],
+              const SizedBox(height: 2),
+              Row(children: [
+                ...List.generate(3, (i) => Icon(
+                      Icons.star_rounded, size: 14,
+                      color: i < difficulty ? TouchlyColors.brandYellow : Colors.white.withOpacity(0.22),
+                    )),
+                if (aperoMode) ...[
+                  const SizedBox(width: 6),
+                  const Text('🍻', style: TextStyle(fontSize: 13)),
+                ],
+              ]),
             ]),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _yellow.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _yellow.withOpacity(0.3), width: 1),
-            ),
-            child: Text('$current / $total',
-                style: const TextStyle(color: _yellow, fontSize: 13, fontWeight: FontWeight.w900)),
-          ),
+          StickerBadge(label: '$current / $total', fontSize: 15, angle: 0.03),
         ]),
         if (contextBadge != null) ...[
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _yellow.withOpacity(0.10),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _yellow.withOpacity(0.35)),
-              ),
-              child: Text(contextBadge!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _yellow, fontSize: 11, fontWeight: FontWeight.w900)),
-            ),
+            child: StickerBadge(label: contextBadge!, color: Colors.white, fontSize: 11.5),
           ),
         ],
         const SizedBox(height: 10),
-        GameRewardBar(played: played, target: total),
+        GameRewardBar(played: played, target: total, proportional: proportionalReward),
       ]),
     );
   }
@@ -557,331 +553,31 @@ class _GameTopBar extends StatelessWidget {
 
 class _StepIndicator extends StatelessWidget {
   final GameFlowState state;
-  const _StepIndicator({required this.state});
+  final int? readingIndex;
+  const _StepIndicator({required this.state, this.readingIndex});
 
-  String get _label {
+  @override
+  Widget build(BuildContext context) {
     switch (state) {
-      case GameFlowState.readingQuestion: return 'Lecture de la question';
-      case GameFlowState.countdown:       return 'Préparez-vous...';
-      case GameFlowState.answering:       return 'Temps de réponse';
-      case GameFlowState.timeUp:          return 'Temps écoulé !';
-      case GameFlowState.revealing:       return 'Réponse révélée';
-      default:                            return '';
+      case GameFlowState.readingQuestion:
+        return GameStepChip(
+          label: (readingIndex ?? -1) < 0 ? 'Écoutez la question' : 'Écoutez les réponses',
+          icon: Icons.record_voice_over_rounded,
+          color: Colors.white,
+        );
+      case GameFlowState.countdown:
+        return const GameStepChip(label: 'Go !', icon: Icons.bolt_rounded, color: TouchlyColors.brandYellow);
+      case GameFlowState.answering:
+        return const GameStepChip(
+            label: 'Tapez la bonne carte !', icon: Icons.back_hand_rounded, color: TouchlyColors.brandYellow);
+      case GameFlowState.timeUp:
+        return const GameStepChip(label: 'Temps écoulé !', icon: Icons.alarm_rounded, color: TouchlyColors.brandRed);
+      case GameFlowState.revealing:
+        return const GameStepChip(
+            label: 'Réponse révélée', icon: Icons.visibility_rounded, color: TouchlyColors.cardGreen);
+      case GameFlowState.idle:
+        return const SizedBox(height: 26);
     }
-  }
-
-  IconData get _icon {
-    switch (state) {
-      case GameFlowState.readingQuestion: return Icons.record_voice_over_rounded;
-      case GameFlowState.countdown:       return Icons.timer_outlined;
-      case GameFlowState.answering:       return Icons.edit_rounded;
-      case GameFlowState.timeUp:          return Icons.alarm_rounded;
-      case GameFlowState.revealing:       return Icons.visibility_rounded;
-      default:                            return Icons.circle;
-    }
-  }
-
-  Color get _color {
-    switch (state) {
-      case GameFlowState.readingQuestion: return _answerA;
-      case GameFlowState.countdown:       return _yellow;
-      case GameFlowState.answering:       return _correct;
-      case GameFlowState.timeUp:          return _warn;
-      case GameFlowState.revealing:       return _answerC;
-      default:                            return _textSub;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        child: Container(
-          key: ValueKey(state),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: _color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _color.withOpacity(0.25), width: 1),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(_icon, color: _color, size: 14),
-            const SizedBox(width: 8),
-            Text(_label, style: TextStyle(
-              color: _color, fontSize: 12, fontWeight: FontWeight.w800,
-            )),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadingIndicator extends StatelessWidget {
-  final VoidCallback onSkip;
-  const _ReadingIndicator({required this.onSkip});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
-      ),
-      child: Column(children: [
-        const _SpeakingWave(),
-        const SizedBox(height: 14),
-        const Text('Lecture de la question en cours...',
-            style: TextStyle(color: _textSub, fontSize: 13,
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 14),
-        GestureDetector(
-          onTap: onSkip,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.06),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
-            ),
-            child: const Text('Passer ⏭',
-                style: TextStyle(color: _textSub, fontSize: 12,
-                    fontWeight: FontWeight.w700)),
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _SpeakingWave extends StatefulWidget {
-  const _SpeakingWave();
-  @override
-  State<_SpeakingWave> createState() => _SpeakingWaveState();
-}
-
-class _SpeakingWaveState extends State<_SpeakingWave>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 900))
-      ..repeat();
-  }
-
-  @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 32,
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(5, (i) {
-              final t = (_ctrl.value + i * 0.15) % 1.0;
-              final h = 8 + (1 - (t - 0.5).abs() * 2) * 24;
-              return Container(
-                width: 4,
-                height: h.clamp(8, 32),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: _answerA,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              );
-            }),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _CountdownDisplay extends StatelessWidget {
-  final int? value;
-  const _CountdownDisplay({required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final label = value == null ? '' : (value == 0 ? 'GO !' : '$value');
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Center(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          transitionBuilder: (child, anim) => ScaleTransition(
-            scale: anim,
-            child: FadeTransition(opacity: anim, child: child),
-          ),
-          child: Container(
-            key: ValueKey(value),
-            width: 140, height: 140,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: value == 0
-                    ? [_correct, _correct.withOpacity(0.7)]
-                    : [_yellow, const Color(0xFFFFB300)],
-              ),
-              boxShadow: [BoxShadow(
-                color: (value == 0 ? _correct : _yellow).withOpacity(0.4),
-                blurRadius: 32, offset: const Offset(0, 8),
-              )],
-            ),
-            child: Center(
-              child: Text(label, style: TextStyle(
-                color: _navy,
-                fontSize: value == 0 ? 32 : 56,
-                fontWeight: FontWeight.w900,
-              )),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AnswerTimerBar extends StatelessWidget {
-  final int secondsLeft;
-  final double progress;
-  const _AnswerTimerBar({required this.secondsLeft, required this.progress});
-
-  Color get _color {
-    if (secondsLeft <= 3) return const Color(0xFFEF4444);
-    if (secondsLeft <= 7) return _warn;
-    return _correct;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: _color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _color.withOpacity(0.25), width: 1),
-      ),
-      child: Row(children: [
-        Container(
-          width: 42, height: 42,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _color.withOpacity(0.15),
-            border: Border.all(color: _color.withOpacity(0.4), width: 2),
-          ),
-          child: Center(
-            child: Text('$secondsLeft', style: TextStyle(
-              color: _color, fontSize: 16, fontWeight: FontWeight.w900,
-            )),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Les joueurs répondent...',
-                style: TextStyle(color: _textPrimary, fontSize: 13,
-                    fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: Colors.white.withOpacity(0.1),
-                valueColor: AlwaysStoppedAnimation<Color>(_color),
-              ),
-            ),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-class _TimeUpBanner extends StatelessWidget {
-  const _TimeUpBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: _warn.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _warn.withOpacity(0.3), width: 1),
-      ),
-      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(Icons.alarm_rounded, color: _warn, size: 18),
-        SizedBox(width: 8),
-        Text('Temps écoulé ! Révélation dans un instant...',
-            style: TextStyle(color: _warn, fontSize: 13,
-                fontWeight: FontWeight.w700)),
-      ]),
-    );
-  }
-}
-
-class _QuestionCard extends StatelessWidget {
-  final Question      question;
-  final AppTheme      theme;
-  final GameFlowState state;
-
-  /// Thème d'origine de la question (Touchly Mix uniquement).
-  final AppTheme?     origin;
-
-  const _QuestionCard({
-    required this.question,
-    required this.theme,
-    required this.state,
-    this.origin,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: _yellow.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: _yellow.withOpacity(0.2), width: 1),
-          ),
-          child: const Text('QUESTION DU MAÎTRE', style: TextStyle(
-            color: _yellow, fontSize: 10, fontWeight: FontWeight.w900,
-            letterSpacing: 1.2,
-          )),
-        ),
-        if (origin != null) ...[
-          const SizedBox(height: 8),
-          _OriginThemeTag(theme: origin!),
-        ],
-        const SizedBox(height: 16),
-        Text(question.questionText, style: const TextStyle(
-          color: _textPrimary, fontSize: 21, fontWeight: FontWeight.w800,
-          height: 1.35, letterSpacing: -0.3,
-        )),
-      ]),
-    );
   }
 }
 
@@ -892,375 +588,14 @@ class _OriginThemeTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = theme.accentColor ?? TouchlyColors.accentFor(theme.name);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
-      child: Container(
+      child: StickerBadge(
         key: ValueKey(theme.id),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(
-          color: accent.withOpacity(0.16),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: accent.withOpacity(0.45)),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(theme.emoji, style: const TextStyle(fontSize: 11)),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              theme.name.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Color.lerp(accent, Colors.white, 0.45),
-                fontSize: 9.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _AnswerCard extends StatelessWidget {
-  final String letter;
-  final String text;
-  final bool   isCorrect;
-  final bool   isRevealed;
-
-  const _AnswerCard({
-    required this.letter,
-    required this.text,
-    required this.isCorrect,
-    required this.isRevealed,
-  });
-
-  Color get _letterColor {
-    switch (letter) {
-      case 'A': return _answerA;
-      case 'B': return _answerB;
-      case 'C': return _answerC;
-      default:  return _yellow;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final showCorrect = isRevealed && isCorrect;
-    final showWrong   = isRevealed && !isCorrect;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: showCorrect
-            ? _correct.withOpacity(0.18)
-            : showWrong
-            ? Colors.white.withOpacity(0.03)
-            : Colors.white.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: showCorrect
-              ? _correct.withOpacity(0.7)
-              : showWrong
-              ? Colors.white.withOpacity(0.05)
-              : _letterColor.withOpacity(0.35),
-          width: showCorrect ? 2 : 1,
-        ),
-        boxShadow: showCorrect
-            ? [BoxShadow(color: _correct.withOpacity(0.25),
-            blurRadius: 20, offset: const Offset(0, 6))]
-            : null,
-      ),
-      child: Row(children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 400),
-          width: 38, height: 38,
-          decoration: BoxDecoration(
-            color: showCorrect
-                ? _correct.withOpacity(0.25)
-                : showWrong
-                ? Colors.white.withOpacity(0.04)
-                : _letterColor.withOpacity(0.18),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: showCorrect
-                  ? _correct.withOpacity(0.5)
-                  : showWrong
-                  ? Colors.white.withOpacity(0.08)
-                  : _letterColor.withOpacity(0.4),
-              width: 1,
-            ),
-          ),
-          child: Center(
-            child: showCorrect
-                ? const Icon(Icons.check_rounded, color: _correct, size: 20)
-                : Text(letter, style: TextStyle(
-              color: showWrong
-                  ? _textSub.withOpacity(0.4)
-                  : _letterColor,
-              fontSize: 15, fontWeight: FontWeight.w900,
-            )),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Text(text, style: TextStyle(
-            color: showWrong
-                ? _textPrimary.withOpacity(0.35)
-                : _textPrimary,
-            fontSize: 15,
-            fontWeight: showCorrect ? FontWeight.w800 : FontWeight.w600,
-            height: 1.3,
-          )),
-        ),
-        if (showCorrect) ...[
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: _correct.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _correct.withOpacity(0.4), width: 1),
-            ),
-            child: const Text('BONNE\nRÉPONSE', textAlign: TextAlign.center,
-                style: TextStyle(color: _correct, fontSize: 9,
-                    fontWeight: FontWeight.w900, letterSpacing: 0.5, height: 1.3)),
-          ),
-        ],
-      ]),
-    );
-  }
-}
-
-// ── Bloc anecdote — "Le saviez-vous ?" ──
-// ── Bloc anecdote — "Le saviez-vous ?" ──
-class _AnecdoteCard extends StatefulWidget {
-  final String anecdote;
-  final String? source;
-  final String? sourceUrl;
-
-  const _AnecdoteCard({
-    super.key,
-    required this.anecdote,
-    this.source,
-    this.sourceUrl,
-  });
-
-  @override
-  State<_AnecdoteCard> createState() => _AnecdoteCardState();
-}
-
-class _AnecdoteCardState extends State<_AnecdoteCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _fade;
-  late final Animation<Offset> _slide;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 550),
-    );
-    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-    _slide = Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
-
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) _ctrl.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _openSource() async {
-    final url = widget.sourceUrl;
-    if (url == null || url.isEmpty) return;
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // Échec silencieux : pas critique, on ne bloque pas l'expérience de jeu.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasSource = widget.source != null && widget.source!.trim().isNotEmpty;
-    final hasLink = widget.sourceUrl != null && widget.sourceUrl!.trim().isNotEmpty;
-
-    return FadeTransition(
-      opacity: _fade,
-      child: SlideTransition(
-        position: _slide,
-        child: Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 4, bottom: 16),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                _answerB.withOpacity(0.18),
-                _answerB.withOpacity(0.08),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _answerB.withOpacity(0.35), width: 1.2),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.6, end: 1.0),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.elasticOut,
-                    builder: (context, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _yellow.withOpacity(0.18),
-                        border: Border.all(
-                            color: _yellow.withOpacity(0.5), width: 1.5),
-                      ),
-                      child: const Center(
-                        child: Text('💡', style: TextStyle(fontSize: 18)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: _answerB.withOpacity(0.25),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'LE SAVAIS-TU ?',
-                            style: TextStyle(
-                              color: Color(0xFFE9D5FF),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          widget.anecdote,
-                          style: const TextStyle(
-                            color: _textPrimary,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              // ── Source — discrète, en bas de carte ──
-              if (hasSource) ...[
-                const SizedBox(height: 12),
-                Container(
-                  height: 1,
-                  color: Colors.white.withOpacity(0.08),
-                ),
-                const SizedBox(height: 10),
-                GestureDetector(
-                  onTap: hasLink ? _openSource : null,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        hasLink ? Icons.link_rounded : Icons.info_outline_rounded,
-                        size: 12,
-                        color: _textSub.withOpacity(0.6),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          'Source : ${widget.source}',
-                          style: TextStyle(
-                            color: _textSub.withOpacity(0.75),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            decoration: hasLink
-                                ? TextDecoration.underline
-                                : TextDecoration.none,
-                            decorationColor: _textSub.withOpacity(0.4),
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final String     label;
-  final Color      color;
-  final Color      textColor;
-  final VoidCallback onTap;
-
-  const _ActionButton({
-    required this.label,
-    required this.color,
-    this.textColor = _textPrimary,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity, height: 56,
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.15),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withOpacity(0.5), width: 1.5),
-          boxShadow: [BoxShadow(color: color.withOpacity(0.2),
-              blurRadius: 20, offset: const Offset(0, 6))],
-        ),
-        child: Center(
-          child: Text(label, style: TextStyle(
-              color: color, fontSize: 16,
-              fontWeight: FontWeight.w900, letterSpacing: 0.2)),
-        ),
+        label: '${theme.emoji} ${theme.name.toUpperCase()}',
+        color: Colors.white,
+        fontSize: 11,
+        angle: -0.03,
       ),
     );
   }
@@ -1269,20 +604,12 @@ class _ActionButton extends StatelessWidget {
 class _FullScreenLoader extends StatelessWidget {
   const _FullScreenLoader();
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topRight, end: Alignment.bottomLeft,
-          colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF060E30)],
+  Widget build(BuildContext context) => const GameFullScreen(
+        child: Center(
+          child: SizedBox(width: 38, height: 38,
+              child: CircularProgressIndicator(strokeWidth: 3, color: TouchlyColors.brandYellow)),
         ),
-      ),
-      child: const Center(
-        child: SizedBox(width: 36, height: 36,
-            child: CircularProgressIndicator(strokeWidth: 2.5, color: _yellow)),
-      ),
-    ),
-  );
+      );
 }
 
 class _FullScreenMessage extends StatelessWidget {
@@ -1295,64 +622,29 @@ class _FullScreenMessage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topRight, end: Alignment.bottomLeft,
-          colors: [Color(0xFF1A5AE8), Color(0xFF0A2A6E), Color(0xFF060E30)],
+  Widget build(BuildContext context) => GameFullScreen(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(emoji, style: const TextStyle(fontSize: 64)),
+              const SizedBox(height: 14),
+              Text(title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: TouchlyFonts.card,
+                    fontWeight: FontWeight.w800,
+                    color: _textPrimary,
+                    fontSize: 22,
+                  shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
+                  )),
+              const SizedBox(height: 6),
+              Text(subtitle, style: const TextStyle(color: _textSub, fontSize: 14.5),
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 28),
+              StickerButton(label: actionLabel, icon: Icons.arrow_back_rounded, color: Colors.white, onTap: onAction),
+            ]),
+          ),
         ),
-      ),
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(emoji, style: const TextStyle(fontSize: 64)),
-            const SizedBox(height: 14),
-            Text(title, style: const TextStyle(color: _textPrimary,
-                fontSize: 20, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text(subtitle, style: const TextStyle(color: _textSub, fontSize: 14),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 28),
-            _TlButton(label: actionLabel, onTap: onAction, primary: false),
-          ]),
-        ),
-      ),
-    ),
-  );
-}
-
-class _TlButton extends StatelessWidget {
-  final String       label;
-  final VoidCallback onTap;
-  final bool         primary;
-  const _TlButton({required this.label, required this.onTap, required this.primary});
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      width: double.infinity, height: 52,
-      decoration: BoxDecoration(
-        gradient: primary
-            ? const LinearGradient(colors: [_yellow, Color(0xFFFFB300)])
-            : null,
-        color:    primary ? null : Colors.white.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: primary
-            ? null
-            : Border.all(color: Colors.white.withOpacity(0.12), width: 1),
-        boxShadow: primary
-            ? [BoxShadow(color: _yellow.withOpacity(0.35),
-            blurRadius: 20, offset: const Offset(0, 5))]
-            : null,
-      ),
-      child: Center(
-        child: Text(label, style: TextStyle(
-            color: primary ? _navy : _textPrimary,
-            fontSize: 15, fontWeight: FontWeight.w900)),
-      ),
-    ),
-  );
+      );
 }

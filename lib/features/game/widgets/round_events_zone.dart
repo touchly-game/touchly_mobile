@@ -5,6 +5,8 @@ import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 
 import 'package:touchly/features/game/models/game_player.dart';
+import 'package:touchly/core/theme/touchly_fonts.dart';
+import 'package:touchly/core/widgets/touchly_ui.dart';
 
 // ═════════════════════════════════════════════════════════════
 //  ROUND EVENTS ZONE
@@ -85,35 +87,13 @@ class _EarlyTouchActionCard extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              TouchlyColors.warn.withOpacity(0.18),
-              TouchlyColors.warn.withOpacity(0.08),
-            ],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: TouchlyColors.warn.withOpacity(0.45), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: TouchlyColors.warn.withOpacity(0.12),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 20, depth: 4),
         child: Row(
           children: [
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(
-                color: TouchlyColors.warn.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: TouchlyColors.warn.withOpacity(0.4)),
-              ),
+              decoration: touchlySticker(color: Colors.white, radius: 12, borderWidth: 2, depth: 2.5),
               child: const Center(
                 child: Text('🖐️', style: TextStyle(fontSize: 20)),
               ),
@@ -125,20 +105,21 @@ class _EarlyTouchActionCard extends StatelessWidget {
                 children: [
                   Text('Touché avant le GO ?',
                       style: TextStyle(
+                          fontFamily: TouchlyFonts.card,
                           color: TouchlyColors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900)),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))])),
                   SizedBox(height: 2),
                   Text('Le joueur passe son tour sur cette question',
                       style: TextStyle(
-                          color: TouchlyColors.textSub,
-                          fontSize: 11.5,
+                          color: Colors.white,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios_rounded,
-                color: TouchlyColors.warn.withOpacity(0.8), size: 15),
+            const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
           ],
         ),
       ),
@@ -166,14 +147,7 @@ class _ExcludedBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          TouchlyColors.warn.withOpacity(0.16),
-          TouchlyColors.warn.withOpacity(0.06),
-        ]),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: TouchlyColors.warn.withOpacity(0.4)),
-      ),
+      decoration: touchlySticker(color: Colors.white, radius: 20, depth: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -184,26 +158,22 @@ class _ExcludedBanner extends StatelessWidget {
               const Expanded(
                 child: Text('Exclus de cette manche',
                     style: TextStyle(
-                        color: TouchlyColors.warn,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.3)),
+                        fontFamily: TouchlyFonts.card,
+                        color: TouchlyColors.brandRed,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800)),
               ),
               GestureDetector(
                 onTap: onAddMore,
                 child: Container(
                   padding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: Colors.white.withOpacity(0.14)),
-                  ),
+                  decoration: touchlySticker(color: TouchlyColors.yellow, radius: 10, borderWidth: 2, depth: 2),
                   child: const Text('+ Ajouter',
                       style: TextStyle(
-                          color: TouchlyColors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800)),
+                          fontFamily: TouchlyFonts.display,
+                          color: TouchlyColors.ink,
+                          fontSize: 13)),
                 ),
               ),
             ],
@@ -215,18 +185,16 @@ class _ExcludedBanner extends StatelessWidget {
             children: players
                 .map((p) => Container(
               padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
+              decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 12, borderWidth: 2, depth: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(p.name,
                       style: const TextStyle(
+                          fontFamily: TouchlyFonts.card,
                           color: TouchlyColors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700)),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                   const SizedBox(width: 6),
                   // Annulation d'une erreur de saisie
                   GestureDetector(
@@ -234,12 +202,12 @@ class _ExcludedBanner extends StatelessWidget {
                     child: Container(
                       width: 18,
                       height: 18,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.1),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.close_rounded,
-                          size: 11, color: TouchlyColors.textSub),
+                          size: 12, color: TouchlyColors.ink),
                     ),
                   ),
                 ],
@@ -251,8 +219,8 @@ class _ExcludedBanner extends StatelessWidget {
           Text(
             'La manche continue avec les autres joueurs — même question.',
             style: TextStyle(
-                color: TouchlyColors.textSub.withOpacity(0.8),
-                fontSize: 11,
+                color: TouchlyColors.ink.withOpacity(0.6),
+                fontSize: 11.5,
                 fontStyle: FontStyle.italic),
           ),
         ],
@@ -298,10 +266,7 @@ class _EarlyTouchSheetState extends State<_EarlyTouchSheet> {
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0D1F52),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      decoration: touchlySheetDecoration(),
       child: SafeArea(
         top: false,
         child: Column(
@@ -323,10 +288,10 @@ class _EarlyTouchSheetState extends State<_EarlyTouchSheet> {
                   const Text('🖐️', style: TextStyle(fontSize: 32)),
                   const SizedBox(height: 8),
                   const Text('Qui a touché avant le GO ?',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: TouchlyFonts.card, 
                           color: TouchlyColors.white,
                           fontSize: 18,
-                          fontWeight: FontWeight.w900)),
+                          fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
                   const SizedBox(height: 6),
                   Text(
                     'Sélectionne le ou les joueurs. Ils ne participeront\npas à cette question, puis reviendront à la suivante.',
@@ -457,7 +422,7 @@ class _EarlyTouchSheetState extends State<_EarlyTouchSheet> {
                           gradient: _selected.isNotEmpty
                               ? const LinearGradient(colors: [
                             TouchlyColors.warn,
-                            Color(0xFFFF8C5A)
+                            Color(0xFFE94B37)
                           ])
                               : null,
                           color: _selected.isEmpty
