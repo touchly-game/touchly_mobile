@@ -339,7 +339,8 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
                     ),
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: _StepIndicator(state: state, readingIndex: _flow.readingIndex),
+                      child: _StepIndicator(
+                          state: state, readingIndex: _flow.readingIndex, countdown: _flow.countdownValue),
                     ),
                     Expanded(
                       child: SlideTransition(
@@ -353,10 +354,13 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
                                 answers: [q.answerA, q.answerB, q.answerC],
                                 correctLetter: q.correctAnswer,
                                 showAnswers: true,
+                                answersShown: _flow.answersShown,
                                 revealed: state == GameFlowState.revealing,
                                 readingIndex: _flow.readingIndex,
                                 tag: origin == null ? null : _OriginThemeTag(theme: origin),
-                                overlay: state == GameFlowState.countdown ? const GoBurst() : null,
+                                overlay: state == GameFlowState.countdown
+                                    ? GoBurst(label: countdownLabel(_flow.countdownValue))
+                                    : null,
                               ),
                           controls: [
 
@@ -405,7 +409,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
                               ] else if (canReveal) ...[
                                 const SizedBox(height: 18),
                                 StickerButton(
-                                  label: 'Révéler la réponse',
+                                  label: 'Voir la bonne réponse',
                                   icon: Icons.visibility_rounded,
                                   onTap: _revealAnswer,
                                 ),
@@ -537,7 +541,7 @@ class _GameTopBar extends StatelessWidget {
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: StickerBadge(label: contextBadge!, color: Colors.white, fontSize: 11.5),
+            child: StickerBadge(label: contextBadge!, color: TouchlyColors.cardBlue, fontSize: 11.5),
           ),
         ],
         const SizedBox(height: 10),
@@ -554,7 +558,8 @@ class _GameTopBar extends StatelessWidget {
 class _StepIndicator extends StatelessWidget {
   final GameFlowState state;
   final int? readingIndex;
-  const _StepIndicator({required this.state, this.readingIndex});
+  final int? countdown;
+  const _StepIndicator({required this.state, this.readingIndex, this.countdown});
 
   @override
   Widget build(BuildContext context) {
@@ -566,7 +571,8 @@ class _StepIndicator extends StatelessWidget {
           color: Colors.white,
         );
       case GameFlowState.countdown:
-        return const GameStepChip(label: 'Go !', icon: Icons.bolt_rounded, color: TouchlyColors.brandYellow);
+        return GameStepChip(
+            label: countdown == 0 ? 'Go !' : 'Prêts ?', icon: Icons.bolt_rounded, color: TouchlyColors.brandYellow);
       case GameFlowState.answering:
         return const GameStepChip(
             label: 'Tapez la bonne carte !', icon: Icons.back_hand_rounded, color: TouchlyColors.brandYellow);
@@ -593,7 +599,7 @@ class _OriginThemeTag extends StatelessWidget {
       child: StickerBadge(
         key: ValueKey(theme.id),
         label: '${theme.emoji} ${theme.name.toUpperCase()}',
-        color: Colors.white,
+        color: TouchlyColors.cardBlue,
         fontSize: 11,
         angle: -0.03,
       ),

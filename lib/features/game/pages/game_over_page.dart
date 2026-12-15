@@ -11,7 +11,6 @@ import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/features/game/pages/player_setup_page.dart';
 import 'package:touchly/features/home/pages/home_page.dart';
 import 'package:touchly/core/theme/touchly_fonts.dart';
-import 'package:touchly/features/game/widgets/physical_card.dart';
 import 'package:touchly/features/review/review_request_dialog.dart';
 
 /// Fin de partie : gagnant (s'il y en a un), points gagnés selon la
@@ -213,17 +212,11 @@ class _Trophy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Le trophée seul, sans explosion ni cercle autour (comme après la démo).
     return SizedBox(
       width: 190,
-      height: 190,
-      child: Stack(alignment: Alignment.center, children: [
-        const GoBurst(label: ''),
-        Container(
-          width: 112, height: 112,
-          decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, borderWidth: 3, depth: 5),
-          child: Center(child: Text(emoji, style: const TextStyle(fontSize: 58))),
-        ),
-      ]),
+      height: 150,
+      child: Center(child: Text(emoji, style: const TextStyle(fontSize: 104))),
     );
   }
 }

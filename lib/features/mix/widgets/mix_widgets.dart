@@ -42,8 +42,8 @@ class TouchlyMixCard extends StatelessWidget {
           child: CustomPaint(
             painter: const RaysPainter(
               base: TouchlyColors.cardGreen,
-              light: Color(0xFF7CC96B),
-              dark: Color(0xFF49A038),
+              light: Color(0xFF90C17A),
+              dark: TouchlyColors.cardGreenDeep,
               center: Offset(0.12, 0.5),
             ),
             child: Padding(
@@ -104,12 +104,7 @@ class _MixEmblem extends StatelessWidget {
               angle: (i.isEven ? -1 : 1) * 0.12,
               child: Container(
                 width: 34, height: 34,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: TouchlyColors.ink, width: 2),
-                  boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
-                ),
+                decoration: touchlyGlass(radius: 11, opacity: 0.24, borderWidth: 2, border: Colors.white.withOpacity(0.75)),
                 child: Center(child: Text(list[i], style: const TextStyle(fontSize: 16))),
               ),
             ),

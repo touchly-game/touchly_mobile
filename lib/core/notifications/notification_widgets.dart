@@ -62,7 +62,7 @@ class _OfferDialog extends StatelessWidget {
               painter: const RaysPainter(
                 base: TouchlyColors.brandYellow,
                 light: Color(0xFFFDE46B),
-                dark: Color(0xFFF2C40F),
+                dark: TouchlyColors.brandYellowDeep,
                 center: Offset(0.5, 0.25),
               ),
               child: Padding(
@@ -178,7 +178,7 @@ class _Perk extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: touchlySticker(color: Colors.white, radius: 14, borderWidth: 2, depth: 2.5),
+        decoration: touchlyGlass(radius: 14, opacity: 0.24, borderWidth: 2, border: _ink.withOpacity(0.55)),
         child: Row(children: [
           Text(emoji, style: const TextStyle(fontSize: 20)),
           const SizedBox(width: 10),
@@ -264,7 +264,7 @@ class _NotificationSettingsCardState extends State<NotificationSettingsCard> wit
   Widget build(BuildContext context) {
     final on = _permission == NotificationPermission.granted;
     return Container(
-      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+      decoration: touchlyGlass(radius: 22),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: Column(children: [
@@ -308,7 +308,7 @@ class _BlockedBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: TouchlyColors.brandYellow.withOpacity(0.35),
+      color: TouchlyColors.brandYellow.withOpacity(0.92),
       padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
       child: Row(children: [
         const Text('🔕', style: TextStyle(fontSize: 20)),
@@ -333,7 +333,7 @@ class _Divider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Divider(color: _ink.withOpacity(0.08), thickness: 2, height: 2, indent: 70, endIndent: 16);
+      Divider(color: Colors.white.withOpacity(0.14), thickness: 1.5, height: 2, indent: 70, endIndent: 16);
 }
 
 class _SwitchTile extends StatelessWidget {
@@ -370,11 +370,11 @@ class _SwitchTile extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: const TextStyle(color: _ink, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                Text(label, style: const TextStyle(color: TouchlyColors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(
                   hint,
-                  style: TextStyle(color: _ink.withOpacity(0.6), fontSize: 12.5, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12.5, fontWeight: FontWeight.w600),
                 ),
               ]),
             ),

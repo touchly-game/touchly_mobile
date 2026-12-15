@@ -197,7 +197,7 @@ class PointsLedger extends StatelessWidget {
     final after = balance - price;
     Widget cell(String label, String value, Color color) => Expanded(
           child: Column(children: [
-            Text(label, style: TextStyle(color: TouchlyColors.ink.withOpacity(0.6), fontSize: 12, fontWeight: FontWeight.w700)),
+            Text(label, style: const TextStyle(color: TouchlyColors.textSub, fontSize: 12, fontWeight: FontWeight.w700)),
             const SizedBox(height: 3),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.bolt_rounded, size: 16, color: color),
@@ -207,13 +207,13 @@ class PointsLedger extends StatelessWidget {
         );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      decoration: touchlySticker(color: Colors.white, radius: 20, depth: 4),
+      decoration: touchlyGlass(radius: 20),
       child: Row(children: [
-        cell('Ton solde', '$balance', TouchlyColors.ink),
-        const Icon(Icons.arrow_forward_rounded, color: TouchlyColors.ink, size: 18),
+        cell('Ton solde', '$balance', TouchlyColors.white),
+        const Icon(Icons.arrow_forward_rounded, color: TouchlyColors.textSub, size: 18),
         cell('Prix', '−$price', TouchlyColors.cardRed),
-        const Icon(Icons.arrow_forward_rounded, color: TouchlyColors.ink, size: 18),
-        cell('Après', '$after', after >= 0 ? TouchlyColors.cardGreenDeep : TouchlyColors.brandRed),
+        const Icon(Icons.arrow_forward_rounded, color: TouchlyColors.textSub, size: 18),
+        cell('Après', '$after', after >= 0 ? TouchlyColors.cardGreen : TouchlyColors.brandRed),
       ]),
     );
   }

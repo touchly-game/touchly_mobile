@@ -60,12 +60,12 @@ class HomeTopBar extends StatelessWidget {
           child: Container(
             width: 42,
             height: 42,
-            decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, borderWidth: 2.5, depth: 3),
+            decoration: touchlyGlass(shape: BoxShape.circle, opacity: 0.14, borderWidth: 2.2, border: Colors.white.withOpacity(0.7)),
             child: Center(
               child: initials.isNotEmpty && initials != '?'
                   ? Text(initials,
-                      style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 16))
-                  : const Icon(Icons.person_rounded, color: TouchlyColors.ink, size: 22),
+                      style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.white, fontSize: 16))
+                  : const Icon(Icons.person_rounded, color: TouchlyColors.white, size: 22),
             ),
           ),
         ),
@@ -402,8 +402,8 @@ class _HeroShell extends StatelessWidget {
               child: CustomPaint(
                 painter: RaysPainter(
                   base: TouchlyColors.cardBlue,
-                  light: Color(0xFF5B95D6),
-                  dark: Color(0xFF2F69AA),
+                  light: Color(0xFF7DBDE3),
+                  dark: Color(0xFF1F6FAE),
                   center: Offset(0.85, 0.15),
                 ),
               ),
@@ -432,11 +432,11 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: touchlySticker(color: Colors.white, radius: 10, borderWidth: 1.8, depth: 2),
+      decoration: touchlyGlass(radius: 10, opacity: 0.18, borderWidth: 1.5, border: Colors.white.withOpacity(0.55)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 13, color: TouchlyColors.ink),
+        Icon(icon, size: 13, color: TouchlyColors.white),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(color: TouchlyColors.ink, fontSize: 11.5, fontWeight: FontWeight.w700)),
+        Text(label, style: const TextStyle(color: TouchlyColors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
       ]),
     );
   }
@@ -456,18 +456,18 @@ class _StatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: touchlySticker(color: Colors.white, radius: 16, borderWidth: 2, depth: 3),
+      decoration: touchlyGlass(radius: 16),
       child: Row(children: [
-        Icon(icon, color: TouchlyColors.cardBlue, size: 20),
+        Icon(icon, color: TouchlyColors.yellow, size: 20),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(value,
-                style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 19, fontWeight: FontWeight.w800, height: 1.1)),
+                style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 19, fontWeight: FontWeight.w800, height: 1.1)),
             Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: TouchlyColors.ink.withOpacity(0.6), fontSize: 11, fontWeight: FontWeight.w600)),
+                style: const TextStyle(color: TouchlyColors.textSub, fontSize: 11, fontWeight: FontWeight.w600)),
           ]),
         ),
       ]),
@@ -507,8 +507,8 @@ class _PhysicalGameCardState extends State<PhysicalGameCard> {
         child: CustomPaint(
           painter: const RaysPainter(
             base: TouchlyColors.questionRed,
-            light: Color(0xFFF07A66),
-            dark: Color(0xFFD43C28),
+            light: Color(0xFFEE6763),
+            dark: Color(0xFFBF1F1D),
             center: Offset(0.5, 0.3),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -660,8 +660,8 @@ class ExploreCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: 42, height: 42,
-                  decoration: touchlySticker(color: Colors.white, radius: 13, borderWidth: 2, depth: 2.5),
-                  child: Icon(icon, color: color == TouchlyColors.yellow ? TouchlyColors.ink : color, size: 23),
+                  decoration: touchlyGlass(radius: 13, opacity: 0.22, borderWidth: 2, border: Colors.white.withOpacity(0.7)),
+                  child: Icon(icon, color: TouchlyColors.onColor(color), size: 23),
                 ),
                 const Spacer(),
                 Row(children: [
@@ -771,9 +771,9 @@ class PointsCard extends StatelessWidget {
             const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: touchlySticker(color: Colors.white, radius: 8, borderWidth: 1.5, depth: 1.5),
+              decoration: touchlyGlass(radius: 8, borderWidth: 1.2),
               child: Text('${t[0]} ${t[1]}',
-                  style: const TextStyle(color: TouchlyColors.ink, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(color: TouchlyColors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
             ),
           ],
         ]),
@@ -814,8 +814,10 @@ class PointsCard extends StatelessWidget {
 // ─────────────────────────────────────────────
 //  Mes thèmes — avec la barre des questions disponibles
 // ─────────────────────────────────────────────
-/// Mes thèmes en grille de 2 colonnes. Repliée : 5 thèmes + la tuile
-/// « Plus de thèmes ». Un bouton déplie le reste sans quitter l'accueil.
+/// Mes thèmes en grille de 2 colonnes (3 sur tablette). Pour ne pas
+/// charger l'accueil, seuls 4 thèmes sont montrés : « Afficher plus »
+/// déplie le reste (puis la tuile « Plus de thèmes »), « Afficher moins »
+/// replie la grille.
 class ThemeGrid extends StatefulWidget {
   final List<AppTheme> themes;
   final Map<String, ThemeProgress> progress;
@@ -843,12 +845,14 @@ class _ThemeGridState extends State<ThemeGrid> {
     return LayoutBuilder(builder: (context, c) => _grid(c.maxWidth >= 600 ? 3 : 2));
   }
 
+  /// Nombre de thèmes affichés quand la grille est repliée.
+  static const _collapsed = 4;
+
   Widget _grid(int columns) {
-    // Replié : 3 lignes (la dernière case = « Plus de thèmes »).
-    final collapsed = columns * 3 - 1;
     final all = widget.themes;
-    final canFold = all.length > collapsed;
-    final shown = _expanded || !canFold ? all : all.take(collapsed).toList();
+    final canFold = all.length > _collapsed;
+    final folded = canFold && !_expanded;
+    final shown = folded ? all.take(_collapsed).toList() : all;
     final cells = <Widget>[
       for (var i = 0; i < shown.length; i++)
         ThemeGridTile(
@@ -857,7 +861,7 @@ class _ThemeGridState extends State<ThemeGrid> {
           onPlay: () => widget.onPlay(shown[i]),
           onExtend: widget.onStore,
         ),
-      StoreMoreTile(onTap: widget.onStore),
+      if (!folded) StoreMoreTile(onTap: widget.onStore),
     ];
 
     return Column(children: [
@@ -891,7 +895,7 @@ class _ThemeGridState extends State<ThemeGrid> {
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                _expanded ? 'Réduire' : 'Voir mes ${all.length} thèmes',
+                _expanded ? 'Afficher moins' : 'Afficher plus',
                 style: const TextStyle(fontFamily: TouchlyFonts.display, color: Colors.white, fontSize: 14.5),
               ),
               const SizedBox(width: 4),
@@ -933,7 +937,7 @@ class ThemeGridTile extends StatelessWidget {
       onTap: onPlay,
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
-        decoration: touchlySticker(color: Colors.white, radius: 20, depth: 4),
+        decoration: touchlyGlass(radius: 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(clipBehavior: Clip.none, children: [
@@ -967,21 +971,22 @@ class ThemeGridTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: TouchlyFonts.card,
-                color: TouchlyColors.ink,
+                color: TouchlyColors.white,
                 fontSize: 14.5,
                 fontWeight: FontWeight.w800,
                 height: 1.15,
+                shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
               ),
             ),
           ),
           Row(children: [
-            Icon(Icons.quiz_rounded, size: 13, color: TouchlyColors.ink.withOpacity(0.55)),
+            Icon(Icons.quiz_rounded, size: 13, color: TouchlyColors.textSub.withOpacity(0.85)),
             const SizedBox(width: 3),
             Expanded(
               child: Text(
                 p == null ? '—' : '${p.availableQuestions} / ${p.totalQuestions}',
                 maxLines: 1,
-                style: TextStyle(color: TouchlyColors.ink.withOpacity(0.7), fontSize: 11.5, fontWeight: FontWeight.w700),
+                style: const TextStyle(color: TouchlyColors.textSub, fontSize: 11.5, fontWeight: FontWeight.w700),
               ),
             ),
             if (canExtend)
@@ -989,7 +994,7 @@ class ThemeGridTile extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: onExtend,
                 child: Text('+$locked',
-                    style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.cardBlue, fontSize: 13)),
+                    style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.yellow, fontSize: 13)),
               ),
           ]),
           const SizedBox(height: 5),
@@ -997,9 +1002,9 @@ class ThemeGridTile extends StatelessWidget {
             return Container(
               height: 9,
               decoration: BoxDecoration(
-                color: TouchlyColors.ink.withOpacity(0.08),
+                color: TouchlyColors.ink.withOpacity(0.30),
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: TouchlyColors.ink, width: 1.5),
+                border: Border.all(color: Colors.white.withOpacity(0.35), width: 1.2),
               ),
               alignment: Alignment.centerLeft,
               child: Container(
@@ -1049,141 +1054,6 @@ class StoreMoreTile extends StatelessWidget {
           const Text('dans la boutique',
               style: TextStyle(color: TouchlyColors.yellow, fontSize: 12, fontWeight: FontWeight.w700)),
         ]),
-      ),
-    );
-  }
-}
-
-/// Bloc Boutique mis en avant : carte rouge à rayons, aperçu des
-/// derniers thèmes sortis, pastille « nouveautés ».
-class StoreHomeCard extends StatelessWidget {
-  final List<AppTheme> preview; // derniers thèmes sortis, non possédés
-  final int newCount;
-  final VoidCallback onTap;
-
-  /// Thème mis à l'honneur (Spicy 18+ tant qu'il n'est pas débloqué).
-  final AppTheme? spotlight;
-
-  const StoreHomeCard({
-    super.key,
-    required this.preview,
-    required this.newCount,
-    required this.onTap,
-    this.spotlight,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = preview.take(3).toList();
-    return Pressable(
-      onTap: onTap,
-      pressedScale: 0.985,
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: const [BoxShadow(color: TouchlyColors.ink, offset: Offset(0, 6))],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: CustomPaint(
-            painter: const RaysPainter(
-              base: TouchlyColors.cardRed,
-              light: Color(0xFFF47C69),
-              dark: Color(0xFFDC4330),
-              center: Offset(0.9, 0.2),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 14, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 3),
-                    child: const Icon(Icons.storefront_rounded, color: TouchlyColors.cardRed, size: 27),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Flexible(
-                          child: StickerBadge(
-                            label: spotlight != null
-                                ? '${spotlight!.name.toUpperCase()} EST LÀ'
-                                : newCount > 0
-                                    ? '$newCount NOUVEAUTÉ${newCount > 1 ? 'S' : ''}'
-                                    : 'BOUTIQUE',
-                            icon: spotlight != null
-                                ? Icons.local_fire_department_rounded
-                                : newCount > 0
-                                    ? Icons.auto_awesome_rounded
-                                    : Icons.bolt_rounded,
-                            fontSize: 11,
-                            angle: -0.03,
-                          ),
-                        ),
-                        if (spotlight != null) ...[const SizedBox(width: 6), const AdultBadge()],
-                      ]),
-                      const SizedBox(height: 6),
-                      const Text('La boutique Touchly',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: TouchlyFonts.card,
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
-                          )),
-                    ]),
-                  ),
-                ]),
-                const SizedBox(height: 8),
-                Text(
-                  spotlight != null
-                      ? '🔥 Le quiz le plus chaud de Touchly vient d\'arriver, entre adultes uniquement.'
-                      : newCount > 0
-                          ? 'De nouveaux univers viennent d\'arriver !'
-                          : 'Nouveaux thèmes et questions bonus, à débloquer avec tes points.',
-                  style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 14),
-                Row(children: [
-                  if (shown.isNotEmpty)
-                    SizedBox(
-                      width: 28.0 * (shown.length - 1) + 48,
-                      height: 44,
-                      child: Stack(clipBehavior: Clip.none, children: [
-                        for (var i = 0; i < shown.length; i++)
-                          Positioned(
-                            left: 28.0 * i,
-                            child: Transform.rotate(
-                              angle: (i.isEven ? -1 : 1) * 0.1,
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: touchlySticker(color: Colors.white, radius: 12, borderWidth: 2, depth: 2.5),
-                                child: Center(child: Text(shown[i].emoji, style: const TextStyle(fontSize: 21))),
-                              ),
-                            ),
-                          ),
-                      ]),
-                    ),
-                  const Spacer(),
-                  StickerButton(
-                    label: 'Découvrir',
-                    icon: Icons.arrow_forward_rounded,
-                    height: 44,
-                    expand: false,
-                    onTap: onTap,
-                  ),
-                ]),
-              ]),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1269,8 +1139,8 @@ Future<bool> showNewThemesPopup(BuildContext context, List<AppTheme> themes) asy
           child: CustomPaint(
             painter: const RaysPainter(
               base: TouchlyColors.questionBlue,
-              light: Color(0xFF94BEF3),
-              dark: Color(0xFF4A82D1),
+              light: Color(0xFF5AAEE2),
+              dark: Color(0xFF1F6FAE),
               center: Offset(0.5, 0.3),
             ),
             child: Padding(
@@ -1353,7 +1223,7 @@ Future<void> showBoxRewardPopup(BuildContext context, {required int points, requ
             painter: const RaysPainter(
               base: TouchlyColors.brandYellow,
               light: Color(0xFFFDE46B),
-              dark: Color(0xFFF2C40F),
+              dark: TouchlyColors.brandYellowDeep,
               center: Offset(0.5, 0.3),
             ),
             child: Padding(

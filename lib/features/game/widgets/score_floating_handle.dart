@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:touchly/features/game/models/game_player.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 
@@ -39,10 +40,14 @@ class ScoreFloatingHandle extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.leaderboard_rounded, color: TouchlyColors.ink, size: 18),
               const SizedBox(width: 8),
-              Text(
-                leader == null || leader.points == 0 ? 'Scores' : '${leader.name} en tête',
-                style: const TextStyle(
-                    fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 15),
+              Flexible(
+                child: Text(
+                  leader == null || leader.points == 0 ? 'Scores' : '${leader.name} en tête',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 15),
+                ),
               ),
               const SizedBox(width: 6),
               const Icon(Icons.keyboard_arrow_up_rounded, color: TouchlyColors.ink, size: 18),
@@ -58,9 +63,23 @@ class _ScoreSheet extends StatelessWidget {
   final GameSessionController controller;
   const _ScoreSheet({required this.controller});
 
+  /// Vol de point gardé : le joueur choisit l'adversaire à voler.
+  Future<void> _steal(BuildContext context, GamePlayer thief) async {
+    HapticFeedback.selectionClick();
+    final victim = await showModalBottomSheet<GamePlayer>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _StealPicker(thief: thief, targets: controller.stealTargets(thief.id)),
+    );
+    if (victim == null || !context.mounted) return;
+    if (controller.stealPoint(thief.id, victim.id)) {
+      HapticFeedback.mediumImpact();
+      showTouchlySnack(context, '🟣 ${thief.name} vole un point à ${victim.name} !');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sorted = [...controller.players]..sort((a, b) => b.points.compareTo(a.points));
     return DraggableScrollableSheet(
       initialChildSize: 0.6,
       minChildSize: 0.35,
@@ -83,16 +102,29 @@ class _ScoreSheet extends StatelessWidget {
               Text('🏆', style: TextStyle(fontSize: 20)),
               SizedBox(width: 8),
               Text('Tableau des scores',
-                  style: TextStyle(fontFamily: TouchlyFonts.card, 
-                      color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
+                  style: TextStyle(fontFamily: TouchlyFonts.card,
+                      color: TouchlyColors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
             ]),
           ),
           Expanded(
-            child: ListView.builder(
-              controller: scrollController,
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              itemCount: sorted.length,
-              itemBuilder: (context, i) => _ScoreRow(rank: i + 1, player: sorted[i]),
+            // Se met à jour tout de suite après un vol de point.
+            child: AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final sorted = [...controller.players]..sort((a, b) => b.points.compareTo(a.points));
+                return ListView.builder(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                  itemCount: sorted.length,
+                  itemBuilder: (context, i) => _ScoreRow(
+                    rank: i + 1,
+                    player: sorted[i],
+                    onSteal: sorted[i].steals > 0 && !sorted[i].isEliminated
+                        ? () => _steal(context, sorted[i])
+                        : null,
+                  ),
+                );
+              },
             ),
           ),
         ]),
@@ -104,64 +136,142 @@ class _ScoreSheet extends StatelessWidget {
 class _ScoreRow extends StatelessWidget {
   final int rank;
   final GamePlayer player;
-  const _ScoreRow({required this.rank, required this.player});
+
+  /// Le joueur garde une carte Vol de point : bouton pour la jouer.
+  final VoidCallback? onSteal;
+  const _ScoreRow({required this.rank, required this.player, this.onSteal});
 
   @override
   Widget build(BuildContext context) {
     final eliminated = player.isEliminated;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: touchlySticker(
-        color: eliminated
-            ? Colors.white.withOpacity(0.55)
-            : (rank == 1 ? const Color(0xFFFFF6CC) : Colors.white),
-        radius: 18,
-        depth: eliminated ? 1.5 : 3.5,
-      ),
-      child: Row(children: [
-        SizedBox(
-          width: 26,
-          child: Text(
-            rank == 1 && !eliminated ? '👑' : '#$rank',
-            style: TextStyle(
-                fontFamily: TouchlyFonts.display,
-                color: TouchlyColors.ink.withOpacity(eliminated ? 0.4 : 0.8),
-                fontSize: 15),
-          ),
-        ),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              player.name,
-              style: TextStyle(
-                fontFamily: TouchlyFonts.card,
-                color: eliminated ? TouchlyColors.ink.withOpacity(0.45) : TouchlyColors.ink,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                decoration: eliminated ? TextDecoration.lineThrough : null,
+    final leader = rank == 1 && !eliminated && player.points > 0;
+    return Opacity(
+      opacity: eliminated ? 0.55 : 1,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: leader
+            ? touchlyGlass(radius: 18, tint: TouchlyColors.yellow, opacity: 0.10)
+            : touchlyGlass(radius: 18),
+        child: Column(children: [
+          Row(children: [
+            SizedBox(
+              width: 26,
+              child: Text(
+                rank == 1 && !eliminated ? '👑' : '#$rank',
+                style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.textSub, fontSize: 15),
               ),
             ),
-            const SizedBox(height: 4),
-            Row(children: [
-              _Dots(count: player.points, total: 5, color: TouchlyColors.correct),
-              const SizedBox(width: 10),
-              _BombIcons(count: player.bombs),
-              if (eliminated) ...[
-                const SizedBox(width: 8),
-                const Text('💀 Éliminé',
-                    style: TextStyle(
-                        color: TouchlyColors.danger, fontSize: 10.5, fontWeight: FontWeight.w800)),
-              ] else if (player.chances > 0) ...[
-                const SizedBox(width: 8),
-                Text('🍀 ${player.chances} Chance${player.chances > 1 ? 's' : ''}',
-                    style: const TextStyle(
-                        color: TouchlyColors.cardGreenDeep, fontSize: 11, fontWeight: FontWeight.w700)),
-              ],
-            ]),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  player.name,
+                  style: TextStyle(
+                    fontFamily: TouchlyFonts.card,
+                    color: TouchlyColors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    decoration: eliminated ? TextDecoration.lineThrough : null,
+                    decorationColor: TouchlyColors.white,
+                    shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  _Dots(count: player.points, total: 5, color: TouchlyColors.correct),
+                  _BombIcons(count: player.bombs),
+                  if (eliminated)
+                    const Text('💀 Éliminé',
+                        style: TextStyle(color: TouchlyColors.error, fontSize: 10.5, fontWeight: FontWeight.w800))
+                  else if (player.chances > 0)
+                    const Text('🍀 Chance',
+                        style: TextStyle(color: TouchlyColors.cardGreen, fontSize: 11, fontWeight: FontWeight.w800))
+                  else if (player.steals > 0)
+                    const Text('🟣 Vol de point',
+                        style: TextStyle(color: Color(0xFFC9A6F2), fontSize: 11, fontWeight: FontWeight.w800)),
+                ]),
+              ]),
+            ),
           ]),
-        ),
-      ]),
+          if (onSteal != null) ...[
+            const SizedBox(height: 10),
+            StickerButton(
+              label: 'Voler un point',
+              icon: Icons.back_hand_rounded,
+              color: TouchlyColors.cardViolet,
+              textColor: Colors.white,
+              height: 44,
+              onTap: onSteal,
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Choix de l'adversaire à qui voler un point (ceux qui en ont).
+class _StealPicker extends StatelessWidget {
+  final GamePlayer thief;
+  final List<GamePlayer> targets;
+  const _StealPicker({required this.thief, required this.targets});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: touchlySheetDecoration(),
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Text('🟣', style: TextStyle(fontSize: 20)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${thief.name} vole un point à…',
+                  style: const TextStyle(
+                      fontFamily: TouchlyFonts.card,
+                      color: TouchlyColors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))])),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          if (targets.isEmpty)
+            Text(
+              'Personne n\'a encore de point : ${thief.name} garde sa carte pour plus tard.',
+              style: const TextStyle(color: TouchlyColors.textSub, fontSize: 13.5, height: 1.35),
+            )
+          else
+            for (final t in targets)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Pressable(
+                  onTap: () => Navigator.pop(context, t),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: touchlyGlass(radius: 16),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(t.name,
+                            style: const TextStyle(
+                                fontFamily: TouchlyFonts.card,
+                                color: TouchlyColors.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      Text('⭐ ${t.points} pt${t.points > 1 ? 's' : ''}',
+                          style: const TextStyle(
+                              fontFamily: TouchlyFonts.display, color: TouchlyColors.yellow, fontSize: 14)),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.chevron_right_rounded, color: TouchlyColors.textSub),
+                    ]),
+                  ),
+                ),
+              ),
+        ]),
+      ),
     );
   }
 }
@@ -181,8 +291,8 @@ class _Dots extends StatelessWidget {
         height: 10,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: i < count ? color : TouchlyColors.ink.withOpacity(0.1),
-          border: Border.all(color: TouchlyColors.ink, width: 1.3),
+          color: i < count ? color : Colors.white.withOpacity(0.12),
+          border: Border.all(color: i < count ? TouchlyColors.ink : Colors.white.withOpacity(0.5), width: 1.3),
         ),
       ),
     ),

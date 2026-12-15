@@ -136,19 +136,19 @@ class TermsPage extends StatelessWidget {
                 for (final (title, body) in _sections) ...[
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                    decoration: touchlySticker(color: Colors.white, radius: 18, depth: 4),
+                    decoration: touchlyGlass(radius: 18),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(title,
                           style: const TextStyle(
                             fontFamily: TouchlyFonts.card,
-                            color: TouchlyColors.ink,
+                            color: TouchlyColors.white,
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
                           )),
                       const SizedBox(height: 6),
                       Text(body,
                           style: TextStyle(
-                            color: TouchlyColors.ink.withOpacity(0.85),
+                            color: Colors.white.withOpacity(0.88),
                             fontSize: 14.5,
                             height: 1.45,
                           )),

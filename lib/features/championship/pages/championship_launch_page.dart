@@ -11,10 +11,12 @@ import 'package:touchly/features/championship/widgets/championship_widgets.dart'
 import 'package:touchly/features/economy/adult_content_gate.dart';
 import 'package:touchly/features/economy/data/economy_repository.dart';
 import 'package:touchly/features/economy/models/theme_progress.dart';
+import 'package:touchly/features/game/widgets/seating_plan.dart';
 import 'package:touchly/core/theme/touchly_fonts.dart';
 
 /// Reprise d'un championnat : on confirme qui est là ce soir, on choisit
-/// le jeu (un thème ou Touchly Mix), puis on lance la manche suivante.
+/// le jeu (un thème ou Touchly Mix), on vérifie le plan de table, puis on
+/// lance la manche suivante.
 class ChampionshipLaunchPage extends StatefulWidget {
   final String championshipId;
   final AppTheme? initialTheme;
@@ -49,6 +51,9 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
   String? _choice;
   bool _loading = true;
   bool _error = false;
+
+  /// Plan de table : les présents dans l'ordre des places (null = pas affiché).
+  List<ChampionshipPlayer>? _seated;
 
   @override
   void initState() {
@@ -107,14 +112,33 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
     setState(() => isPresent ? _present.remove(p.id) : _present.add(p.id));
   }
 
-  void _launch() {
+  /// Ouvre le plan de table : dernier ordre des places s'il est connu
+  /// (manche précédente), sinon ordre d'inscription.
+  void _openPlan() {
+    final c = _c;
+    if (c == null || !_canLaunch) return;
+    HapticFeedback.mediumImpact();
+    final present = [for (final p in c.players) if (_present.contains(p.id)) p]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final last = widget.initialPresentIds;
+    if (last != null) {
+      int rank(ChampionshipPlayer p) {
+        final i = last.indexOf(p.id);
+        return i == -1 ? last.length + p.position : i;
+      }
+      present.sort((a, b) => rank(a).compareTo(rank(b)));
+    }
+    setState(() => _seated = present);
+  }
+
+  void _launch(List<ChampionshipPlayer> seated) {
     final c = _c;
     if (c == null || !_canLaunch) return;
     HapticFeedback.heavyImpact();
-    final present = [for (final p in c.players) if (_present.contains(p.id)) p];
+    final present = seated;
 
     if (_choice == _mixChoice) {
-      final draft = ChampionshipLauncher.draftFor(c, present: present, isMix: true);
+      final draft = ChampionshipLauncher.draftFor(c, present: present, isMix: true, keepOrder: true);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => ChampionshipLauncher.mixPage(draft: draft, aperoMode: _apero)),
       );
@@ -122,7 +146,7 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
     }
 
     final theme = _themes.firstWhere((t) => t.id == _choice);
-    final draft = ChampionshipLauncher.draftFor(c, present: present, isMix: false, theme: theme);
+    final draft = ChampionshipLauncher.draftFor(c, present: present, isMix: false, theme: theme, keepOrder: true);
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => ChampionshipLauncher.gamePage(draft: draft, theme: theme, aperoMode: _apero)),
     );
@@ -131,6 +155,27 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
+    final seated = _seated;
+    if (c != null && seated != null) {
+      return Scaffold(
+        backgroundColor: TouchlyColors.bgDeep,
+        body: TouchlyBackground(
+          child: SafeArea(
+            child: ResponsiveWidth(
+              maxWidth: TouchlyBreakpoints.content,
+              child: SeatingPlanView(
+                names: [for (final p in seated) p.name],
+                badge: '${c.emoji} ${c.name}',
+                confirmLabel: 'Lancer la manche ${c.nextRoundNumber}',
+                confirmIcon: Icons.play_arrow_rounded,
+                onBack: (order) => setState(() => _seated = null),
+                onConfirm: (order) => _launch([for (final i in order) seated[i]]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: TouchlyColors.bgDeep,
       body: TouchlyBackground(
@@ -144,10 +189,10 @@ class _ChampionshipLaunchPageState extends State<ChampionshipLaunchPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
                 child: YellowButton(
-                  label: 'Lancer la manche ${c.nextRoundNumber}',
-                  icon: Icons.play_arrow_rounded,
+                  label: 'Suivant : plan de table',
+                  icon: Icons.event_seat_rounded,
                   height: 60,
-                  onTap: _canLaunch ? _launch : null,
+                  onTap: _canLaunch ? _openPlan : null,
                 ),
               ),
           ]),

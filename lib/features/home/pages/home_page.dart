@@ -331,20 +331,6 @@ class _GameHomePageState extends State<GameHomePage> {
     if (mounted) _refreshAll();
   }
 
-  /// Spicy (18+) à l'honneur dans le bloc Boutique tant qu'il n'est pas débloqué.
-  AppTheme? get _spicySpotlight {
-    for (final t in _latestThemes) {
-      if (t.isAdult && !_progress.containsKey(t.id)) return t;
-    }
-    return null;
-  }
-
-  /// Derniers thèmes sortis que le joueur ne possède pas (aperçu boutique).
-  List<AppTheme> get _storePreview {
-    final owned = _progress.keys.toSet();
-    return _latestThemes.where((t) => !owned.contains(t.id)).take(4).toList();
-  }
-
   void _openPoints() {
     showPointsSheet(
       context,
@@ -472,7 +458,7 @@ class _GameHomePageState extends State<GameHomePage> {
                           reveal(hero),
                           const SizedBox(height: 26),
 
-                          // 2. Mes thèmes, en grille de 2 colonnes
+                          // 2. Mes thèmes : 4 visibles, « Afficher plus » pour le reste
                           reveal(SectionHeader(
                             title: 'Mes thèmes',
                             count: _loading ? null : _ownedThemes.length,
@@ -516,16 +502,10 @@ class _GameHomePageState extends State<GameHomePage> {
                           )),
                           const SizedBox(height: 16),
 
-                          // 5. Boutique, mise en avant
-                          reveal(StoreHomeCard(
-                            preview: _storePreview,
-                            newCount: _newThemes.length,
-                            spotlight: _spicySpotlight,
-                            onTap: _openThemeStore,
-                          )),
-                          const SizedBox(height: 16),
+                          // Pas de bloc Boutique ici : la boutique est déjà dans
+                          // l'en-tête, à côté de « Mes thèmes » et sur les autres pages.
 
-                          // 6. Modes de jeu
+                          // 5. Modes de jeu
                           reveal(ExploreCard(
                             title: 'Modes de jeu',
                             subtitle: 'Dont le mode Apéro 🍻',
@@ -535,7 +515,7 @@ class _GameHomePageState extends State<GameHomePage> {
                           )),
                           const SizedBox(height: 16),
 
-                          // 7. Offrir Touchly
+                          // 6. Offrir Touchly
                           reveal(PhysicalGameCard(onGift: _openGiftPhysicalGame)),
                         ],
                       ),

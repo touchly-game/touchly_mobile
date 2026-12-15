@@ -353,7 +353,7 @@ class _BuyPointsCard extends StatelessWidget {
         child: Row(children: [
           Container(
             width: 50, height: 50,
-            decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 3),
+            decoration: touchlyGlass(shape: BoxShape.circle, opacity: 0.28, borderWidth: 2.5, border: TouchlyColors.ink.withOpacity(0.7)),
             child: const Icon(Icons.bolt_rounded, color: TouchlyColors.ink, size: 30),
           ),
           const SizedBox(width: 12),
@@ -370,7 +370,7 @@ class _BuyPointsCard extends StatelessWidget {
             angle: 0.05,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: touchlySticker(color: Colors.white, radius: 12, depth: 3),
+              decoration: touchlyGlass(radius: 12, opacity: 0.28, borderWidth: 2.5, border: TouchlyColors.ink.withOpacity(0.7)),
               child: Text(price,
                   style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 17)),
             ),
@@ -411,7 +411,7 @@ class _SpicyHero extends StatelessWidget {
             child: CustomPaint(
               painter: RaysPainter(
                 base: TouchlyColors.brandRed,
-                light: Color(0xFFF26A55),
+                light: Color(0xFFEE6763),
                 dark: TouchlyColors.brandRedDeep,
                 center: Offset(0.85, 0.25),
               ),
@@ -519,7 +519,7 @@ class _NewThemeCard extends StatelessWidget {
       width: 158,
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-        decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+        decoration: touchlyGlass(radius: 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(clipBehavior: Clip.none, children: [
@@ -531,7 +531,7 @@ class _NewThemeCard extends StatelessWidget {
               angle: 0.08,
               child: isNew
                   ? const StickerBadge(label: 'NEW', icon: Icons.auto_awesome_rounded, fontSize: 11)
-                  : const StickerBadge(label: 'RÉCENT', color: Colors.white, fontSize: 10),
+                  : const StickerBadge(label: 'RÉCENT', color: TouchlyColors.cardBlue, fontSize: 10),
             ),
           ]),
           const SizedBox(height: 10),
@@ -542,10 +542,11 @@ class _NewThemeCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: TouchlyFonts.card,
-                color: TouchlyColors.ink,
+                color: TouchlyColors.white,
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
                 height: 1.15,
+                shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
               ),
             ),
           ),
@@ -591,8 +592,9 @@ class _LockedThemeCard extends StatelessWidget {
               right: -4, bottom: -4,
               child: Container(
                 width: 22, height: 22,
-                decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, borderWidth: 2, depth: 1.5),
-                child: const Icon(Icons.lock_rounded, size: 12, color: TouchlyColors.ink),
+                decoration: touchlySticker(
+                    color: TouchlyColors.ink, border: Colors.white, shape: BoxShape.circle, borderWidth: 2, depth: 1.5),
+                child: const Icon(Icons.lock_rounded, size: 12, color: TouchlyColors.white),
               ),
             ),
           ]),

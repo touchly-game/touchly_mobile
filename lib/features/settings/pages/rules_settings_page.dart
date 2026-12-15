@@ -332,7 +332,7 @@ class _Header extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Carte de section : étiquette blanche, contour franc
+//  Carte de section : boîte transparente (on voit le bleu du fond)
 // ─────────────────────────────────────────────
 class _SectionCard extends StatelessWidget {
   final List<Widget> children;
@@ -341,7 +341,7 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+      decoration: touchlyGlass(radius: 22),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: Column(children: children),
@@ -356,8 +356,8 @@ class _RowDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Divider(
-      color: _ink.withOpacity(0.08),
-      thickness: 2,
+      color: Colors.white.withOpacity(0.14),
+      thickness: 1.5,
       height: 2,
       indent: 70,
       endIndent: 16,
@@ -411,13 +411,13 @@ class _LinkTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: danger ? TouchlyColors.brandRedDeep : _ink,
+                    color: danger ? TouchlyColors.error : TouchlyColors.white,
                     fontSize: 15.5,
                     fontWeight: danger ? FontWeight.w800 : FontWeight.w600,
                   ),
                 ),
               ),
-              Icon(trailingIcon, color: _ink.withOpacity(0.45), size: 19),
+              Icon(trailingIcon, color: TouchlyColors.textSub.withOpacity(0.8), size: 19),
             ],
           ),
         ),

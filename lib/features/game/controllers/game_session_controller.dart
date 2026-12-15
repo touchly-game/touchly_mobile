@@ -3,7 +3,7 @@ import 'package:touchly/features/game/models/game_player.dart';
 import 'package:touchly/features/game/models/game_table.dart';
 
 export 'package:touchly/features/game/models/game_table.dart'
-    show RoundOutcome, BombCatch, ChanceUse, ChanceUseSide, TableSide, PassOption, PassBlock;
+    show RoundOutcome, BombCatch, ChanceUse, ChanceUseSide, TableSide, PassOption, PassBlock, PointSteal;
 
 /// État d'une partie : joueurs (dans l'ordre autour de la table), points,
 /// bombes, cartes Chance gardées et gagnant.
@@ -98,6 +98,22 @@ class GameSessionController extends ChangeNotifier {
     _winner = null;
     _excludedThisRoundIds.clear();
     notifyListeners();
+  }
+
+  /// Adversaires à qui [thiefId] peut voler un point (en jeu, avec des points).
+  List<GamePlayer> stealTargets(String thiefId) => GameTable.stealTargets(_players, thiefId);
+
+  /// Joue une carte « Vol de point » gardée d'une manche précédente (depuis
+  /// la fiche de score, à tout moment). Renvoie false si ce n'est pas permis.
+  bool stealPoint(String thiefId, String victimId) {
+    final next = GameTable.applySteal(_players, PointSteal(thiefId, victimId));
+    if (next == null) return false;
+    _players
+      ..clear()
+      ..addAll(next);
+    _winner ??= GameTable.winnerOf(_players);
+    notifyListeners();
+    return true;
   }
 
   void applyRoundResult(RoundOutcome outcome) {

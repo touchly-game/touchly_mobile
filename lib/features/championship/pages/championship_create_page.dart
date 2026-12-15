@@ -56,19 +56,19 @@ class ChampionshipIdentityForm extends StatelessWidget {
       const SizedBox(height: 8),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3.5),
+        decoration: touchlyGlass(radius: 18),
         child: TextField(
           controller: nameController,
           maxLength: ChampionshipRules.maxNameLength,
           textCapitalization: TextCapitalization.sentences,
           onChanged: (_) => onChanged(),
-          cursorColor: TouchlyColors.ink,
-          style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 17, fontWeight: FontWeight.w800),
+          cursorColor: TouchlyColors.yellow,
+          style: const TextStyle(fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 17, fontWeight: FontWeight.w800),
           decoration: InputDecoration(
             border: InputBorder.none,
             counterText: '',
             hintText: 'Les Légendes du Jeudi soir',
-            hintStyle: TextStyle(color: TouchlyColors.ink.withOpacity(0.35), fontWeight: FontWeight.w600),
+            hintStyle: TextStyle(color: TouchlyColors.textSub.withOpacity(0.6), fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -435,7 +435,7 @@ class _ChampionshipCreatePageState extends State<ChampionshipCreatePage> {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3.5),
+                        decoration: touchlyGlass(radius: 18),
                         child: Row(children: [
                           ChampionshipAvatar(
                               name: _players[i].text.isEmpty ? '${i + 1}' : _players[i].text, position: i, size: 34),
@@ -446,21 +446,21 @@ class _ChampionshipCreatePageState extends State<ChampionshipCreatePage> {
                               maxLength: ChampionshipRules.maxPlayerNameLength,
                               textCapitalization: TextCapitalization.words,
                               onChanged: (_) => setState(() {}),
-                              cursorColor: TouchlyColors.ink,
+                              cursorColor: TouchlyColors.yellow,
                               style: const TextStyle(
-                                  fontFamily: TouchlyFonts.card, color: TouchlyColors.ink, fontSize: 16, fontWeight: FontWeight.w800),
+                                  fontFamily: TouchlyFonts.card, color: TouchlyColors.white, fontSize: 16, fontWeight: FontWeight.w800),
                               decoration: InputDecoration(
                                 border: InputBorder.none,
                                 counterText: '',
                                 hintText: 'Prénom ou pseudo du joueur ${i + 1}',
-                                hintStyle: TextStyle(color: TouchlyColors.ink.withOpacity(0.35), fontWeight: FontWeight.w600),
+                                hintStyle: TextStyle(color: TouchlyColors.textSub.withOpacity(0.6), fontWeight: FontWeight.w600),
                               ),
                             ),
                           ),
                           if (!_editing && _players.length > ChampionshipRules.minPlayers)
                             GestureDetector(
                               onTap: () => _removePlayer(i),
-                              child: Icon(Icons.close_rounded, color: TouchlyColors.ink.withOpacity(0.5), size: 20),
+                              child: Icon(Icons.close_rounded, color: TouchlyColors.textSub.withOpacity(0.8), size: 20),
                             ),
                         ]),
                       ),

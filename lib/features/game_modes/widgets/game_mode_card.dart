@@ -77,7 +77,7 @@ class _GameModeCardState extends State<GameModeCard>
                   Container(
                     width: featured ? 66 : 56,
                     height: featured ? 66 : 56,
-                    decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 3.5),
+                    decoration: touchlyGlass(shape: BoxShape.circle, opacity: 0.22, borderWidth: 2.5, border: Colors.white.withOpacity(0.75)),
                     child: Center(
                       child: Text(mode.emoji, style: TextStyle(fontSize: featured ? 30 : 26)),
                     ),
@@ -90,7 +90,12 @@ class _GameModeCardState extends State<GameModeCard>
                         if (featured)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
-                            child: StickerBadge(label: '⭐ RECOMMANDÉ', color: Colors.white, fontSize: 10.5, angle: -0.03),
+                            child: const StickerBadge(
+                                label: '⭐ RECOMMANDÉ',
+                                color: TouchlyColors.ink,
+                                textColor: TouchlyColors.yellow,
+                                fontSize: 10.5,
+                                angle: -0.03),
                           ),
                         Text(mode.name,
                             style: TextStyle(

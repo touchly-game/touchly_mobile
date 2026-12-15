@@ -56,11 +56,14 @@ class SpokenQuestion {
 //  Gère la voix (TTS), le signal de départ et le temps de réponse.
 //
 //  Déroulé d'une question (partie normale ET démo) :
-//    1. la voix lit la question ;
-//    2. puis les réponses A, B et C (A et B pour un Vrai / Faux) ;
-//    3. puis elle dit « Go ! » ;
-//    4. 5 secondes pour taper la bonne carte ;
-//    5. la voix lit la bonne réponse, puis l'anecdote.
+//    1. la voix lit la question (seule la question est à l'écran) ;
+//    2. puis les réponses A, B et C, chacune apparaissant au moment où
+//       la voix la lit (A et B seulement pour un Vrai / Faux) ;
+//    3. compte à rebours « 3, 2, 1, Go ! » ;
+//    4. 10 secondes pour taper la bonne carte ;
+//    5. « Temps écoulé » : la bonne réponse ne s'affiche que lorsque le
+//       maître du jeu appuie sur le bouton ([revealNow]) ; la voix la lit
+//       alors (l'anecdote est seulement affichée).
 //
 //
 //  Chaque question démarre un nouveau "flux" identifié par [_flowId].
@@ -69,7 +72,7 @@ class SpokenQuestion {
 //  changer de question annule proprement l'enchaînement précédent.
 // ─────────────────────────────────────────────
 class GameFlowController extends ChangeNotifier {
-  static const int answerDurationSeconds = 5;
+  static const int answerDurationSeconds = 10;
   static const _letters = ['A', 'B', 'C'];
 
   final FlutterTts _tts = FlutterTts();
@@ -78,12 +81,20 @@ class GameFlowController extends ChangeNotifier {
   GameFlowState _state = GameFlowState.idle;
   GameFlowState get state => _state;
 
-  int? _countdownValue; // 0 = "GO !"
+  int? _countdownValue; // 3, 2, 1, puis 0 = "GO !"
   int? get countdownValue => _countdownValue;
 
   /// Ce que la voix lit : -1 = la question, 0 / 1 / 2 = réponse A / B / C.
   int? _readingIndex;
   int? get readingIndex => _readingIndex;
+
+  /// Nombre de réponses déjà annoncées par la voix : elles apparaissent
+  /// une par une sur la carte. Toutes sont visibles après la lecture.
+  int get answersShown => switch (_state) {
+        GameFlowState.idle => 0,
+        GameFlowState.readingQuestion => ((_readingIndex ?? -1) + 1).clamp(0, 3),
+        _ => 3,
+      };
 
   SpokenQuestion? _current;
 
@@ -179,7 +190,7 @@ class GameFlowController extends ChangeNotifier {
     _setState(GameFlowState.readingQuestion);
 
     await _ready;
-    await _settle(); // l'anecdote précédente est bien coupée
+    await _settle(); // l'annonce précédente est bien coupée
     if (!_isCurrent(id)) return;
 
     // 1. La question
@@ -204,28 +215,25 @@ class GameFlowController extends ChangeNotifier {
       if (!_isCurrent(id)) return;
     }
 
-    // 3. « Go ! »
-    await _sayGo(id);
+    // 3. « 3, 2, 1, Go ! »
+    await _runCountdown(id);
   }
 
-  // ── Signal de départ ───────────────────────────
-  Future<void> _sayGo(int id, {bool afterStop = false}) async {
+  // ── Compte à rebours 3-2-1-GO ──────────────────
+  Future<void> _runCountdown(int id, {bool afterStop = false}) async {
     _readingIndex = null;
-    _countdownValue = 0;
     _setState(GameFlowState.countdown);
     if (afterStop) await _settle();
-    if (!_isCurrent(id)) return;
-    if (_ttsAvailable) {
-      await Future.wait([
-        _speakAndWait('Go !'),
-        Future<void>.delayed(const Duration(milliseconds: 700)),
-      ]);
-    } else {
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+    for (final value in [3, 2, 1, 0]) {
+      if (!_isCurrent(id)) return;
+      _countdownValue = value;
+      notifyListeners();
+      announce(value == 0 ? 'Go !' : '$value');
+      await Future<void>.delayed(const Duration(milliseconds: 750));
     }
     if (!_isCurrent(id)) return;
     _countdownValue = null;
-    // 4. 5 secondes pour répondre
+    // 4. 10 secondes pour répondre
     _startAnswerTimer(id);
   }
 
@@ -248,15 +256,14 @@ class GameFlowController extends ChangeNotifier {
       }
       timer.cancel();
       _secondsLeft = 0;
+      // « Temps écoulé » : on attend que le maître du jeu révèle la réponse.
       _setState(GameFlowState.timeUp);
-      // Petite pause pour laisser voir "Temps écoulé" avant la révélation.
-      Future<void>.delayed(const Duration(milliseconds: 600), () {
-        if (_isCurrent(id) && _state == GameFlowState.timeUp) _reveal(id);
-      });
     });
   }
 
-  // ── 5. Révélation : bonne réponse puis anecdote, à voix haute ──
+  // ── 5. Révélation : la voix annonce la bonne réponse. L'anecdote
+  //       s'affiche à l'écran mais n'est pas lue : les joueurs la lisent
+  //       tranquillement. ──
   Future<void> _reveal(int id, {bool afterStop = false}) async {
     _readingIndex = null;
     _countdownValue = null;
@@ -266,14 +273,10 @@ class GameFlowController extends ChangeNotifier {
     if (afterStop) await _settle();
     if (!_isCurrent(id)) return;
     await _speakAndWait('La bonne réponse est la réponse ${q.correctLetter} : ${q.correctText} !');
-    if (!_isCurrent(id)) return;
-    final anecdote = q.anecdote?.trim() ?? '';
-    if (anecdote.isNotEmpty) {
-      await _speakAndWait('Le savais-tu ? $anecdote');
-    }
   }
 
-  // ── Le maître du jeu peut révéler avant la fin du timer ──
+  // ── Le maître du jeu révèle la réponse (bouton), avant ou après la
+  //    fin du temps de réponse ──
   void revealNow() {
     if (_state == GameFlowState.revealing || _state == GameFlowState.idle) return;
     final id = ++_flowId;
@@ -282,14 +285,16 @@ class GameFlowController extends ChangeNotifier {
     _reveal(id, afterStop: true);
   }
 
-  // ── Passe la lecture : on enchaîne directement sur « Go ! » ──
+  // ── Passe la lecture : toutes les réponses s'affichent et on enchaîne
+  //    sur « 3, 2, 1, Go ! » (ou, pendant le décompte, directement sur le
+  //    temps de réponse) ──
   void skipToAnswering() {
     if (_state != GameFlowState.readingQuestion && _state != GameFlowState.countdown) return;
     final id = ++_flowId;
     _cancelTimers();
     _stopSpeech();
     if (_state == GameFlowState.readingQuestion) {
-      _sayGo(id, afterStop: true);
+      _runCountdown(id, afterStop: true);
     } else {
       _countdownValue = null;
       _startAnswerTimer(id);

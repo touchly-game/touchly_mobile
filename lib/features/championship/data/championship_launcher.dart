@@ -14,13 +14,16 @@ class ChampionshipLauncher {
   ChampionshipLauncher._();
 
   /// Prépare la manche (numéro attendu, joueurs présents, identifiant unique).
+  /// Avec [keepOrder], [present] est déjà dans l'ordre des places choisi
+  /// sur le plan de table ; sinon, ordre d'inscription au championnat.
   static ChampionshipRoundDraft draftFor(
     Championship c, {
     required List<ChampionshipPlayer> present,
     required bool isMix,
     AppTheme? theme,
+    bool keepOrder = false,
   }) {
-    final ordered = [...present]..sort((a, b) => a.position.compareTo(b.position));
+    final ordered = keepOrder ? [...present] : ([...present]..sort((a, b) => a.position.compareTo(b.position)));
     return ChampionshipRoundDraft(
       championshipId: c.id,
       championshipName: c.name,

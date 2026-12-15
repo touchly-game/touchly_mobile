@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:touchly/core/models/app_theme.dart';
 import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
@@ -347,6 +348,13 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
       );
       return false;
     }
+    // L'invitation « Et si ta prochaine partie te rapportait… » ne s'affiche
+    // qu'une seule fois : ensuite, la partie Mix démarre directement.
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_rewardInviteSeenKey) ?? false) return true;
+    if (!mounted) return false;
+    await prefs.setBool(_rewardInviteSeenKey, true);
+    if (!mounted) return false;
     return showMixRewardInvite(
       context,
       questionCount: r.questionCount,
@@ -355,6 +363,8 @@ class _TouchlyMixPageState extends State<TouchlyMixPage> {
       nextPrice: _nextPrice,
     );
   }
+
+  static const _rewardInviteSeenKey = 'touchly_mix_reward_invite_seen';
 
   void _launch(MixResult result) {
     final set = result.questionSet!;

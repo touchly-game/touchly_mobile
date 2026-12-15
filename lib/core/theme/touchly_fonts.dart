@@ -1,17 +1,20 @@
-/// Polices Touchly (licence SIL OFL 1.1 — voir lib/assets/fonts/OFL.txt).
+/// Polices Touchly : celles des cartes question imprimées (dernière version).
+/// Licences : lib/assets/fonts/OFL.txt et LuckiestGuy-LICENSE.txt.
 ///
 /// - [body]    : Fredoka, texte courant de toute l'appli (police par défaut).
-/// - [card]    : Sniglet ExtraBold, la police des cartes du jeu physique :
+/// - [card]    : Montserrat ExtraBold, le texte des cartes imprimées :
 ///               questions, réponses, titres de pages et de sections.
-/// - [display] : Lilita One, ronde et épaisse comme le logo : boutons,
-///               étiquettes, gros chiffres.
+///               Moins épaisse que l'ancienne police des cartes.
+/// - [display] : Luckiest Guy, le titre « Question 1 » des cartes imprimées
+///               et du site : boutons, étiquettes, gros chiffres.
 ///
-/// Avec [card] ou [display], ne pas forcer de graisse > 800 : Flutter
-/// ne doit pas « épaissir » artificiellement la police.
+/// Montserrat est livrée en 600, 700 et 800 : une graisse plus forte
+/// demandée reste en 800. Luckiest Guy n'existe qu'en une graisse :
+/// ne pas lui demander de fontWeight.
 class TouchlyFonts {
   TouchlyFonts._();
 
   static const body = 'Fredoka';
-  static const card = 'Sniglet';
-  static const display = 'LilitaOne';
+  static const card = 'Montserrat';
+  static const display = 'LuckiestGuy';
 }

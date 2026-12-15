@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,13 +7,14 @@ import 'package:touchly/core/theme/touchly_fonts.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
 
 /// Mode Apéro : annonce animée "🍻 X distribue une gorgée !".
-/// Se ferme d'un tap ou automatiquement au bout de quelques secondes.
+/// Reste affichée le temps de profiter du moment : on ne passe à la
+/// question suivante qu'en appuyant sur « Continuer » (pas de fermeture
+/// automatique, ni en touchant à côté).
 Future<void> showAperoOverlay(BuildContext context, {required String winnerName}) {
   HapticFeedback.mediumImpact();
   return showGeneralDialog<void>(
     context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Continuer',
+    barrierDismissible: false,
     barrierColor: Colors.black.withOpacity(0.72),
     transitionDuration: const Duration(milliseconds: 280),
     pageBuilder: (_, __, ___) => _AperoOverlay(winnerName: winnerName),
@@ -33,7 +33,6 @@ class _AperoOverlay extends StatefulWidget {
 class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMixin {
   late final AnimationController _clink;
   late final AnimationController _bubbles;
-  Timer? _autoClose;
   bool _closed = false;
 
   @override
@@ -41,13 +40,12 @@ class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMi
     super.initState();
     _clink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..forward();
     _bubbles = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
-    _autoClose = Timer(const Duration(milliseconds: 3600), _close);
   }
 
   void _close() {
     if (_closed || !mounted) return;
     _closed = true;
-    _autoClose?.cancel();
+    HapticFeedback.selectionClick();
     // Ne ferme que si l'annonce est encore au premier plan
     // (évite de fermer l'écran de jeu si elle a déjà été fermée).
     if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
@@ -55,7 +53,6 @@ class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMi
 
   @override
   void dispose() {
-    _autoClose?.cancel();
     _clink.dispose();
     _bubbles.dispose();
     super.dispose();
@@ -63,9 +60,12 @@ class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMi
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _close,
+    // Le bouton retour ferme aussi l'annonce (comme « Continuer »).
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
       child: Material(
         color: Colors.transparent,
         child: Stack(children: [
@@ -143,9 +143,14 @@ class _AperoOverlayState extends State<_AperoOverlay> with TickerProviderStateMi
                 ]),
               ),
               const SizedBox(height: 36),
-              Text('Touche pour continuer',
-                  style: TextStyle(
-                      color: Colors.white.withOpacity(0.45), fontSize: 12, fontWeight: FontWeight.w600)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 48),
+                child: StickerButton(
+                  label: 'Continuer',
+                  icon: Icons.arrow_forward_rounded,
+                  onTap: _close,
+                ),
+              ),
             ]),
           ),
         ]),

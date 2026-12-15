@@ -95,15 +95,15 @@ class TouchlyTheme {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: Colors.white,
+      backgroundColor: TouchlyColors.surface,
       contentTextStyle: const TextStyle(
         fontFamily: TouchlyFonts.body,
         fontWeight: FontWeight.w600,
-        color: TouchlyColors.ink,
+        color: Colors.white,
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: TouchlyColors.ink, width: 2.5),
+        side: BorderSide(color: Colors.white.withOpacity(0.6), width: 2),
       ),
     ),
     tooltipTheme: TooltipThemeData(

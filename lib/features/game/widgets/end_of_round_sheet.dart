@@ -15,11 +15,16 @@ import 'package:touchly/core/widgets/touchly_ui.dart';
 /// [GameTable] : cet écran ne propose que les choix réellement possibles.
 ///
 /// ⚠️ Un joueur ne peut recevoir qu'UNE SEULE carte par manche
-/// (bonne réponse OU bombe OU chance) — conforme aux règles physiques
-/// du jeu : on ne lance sa main qu'une fois et on n'attrape qu'une
-/// carte. Les 3 catégories de sélection sont donc mutuellement
-/// exclusives ci-dessous : un joueur déjà assigné à une catégorie est
-/// automatiquement grisé dans les deux autres.
+/// (bonne réponse OU bombe OU chance OU vol de point) — conforme aux
+/// règles physiques du jeu : on ne lance sa main qu'une fois et on
+/// n'attrape qu'une carte. Les catégories de sélection sont donc
+/// mutuellement exclusives ci-dessous : un joueur déjà assigné à une
+/// catégorie est automatiquement grisé dans les autres.
+///
+/// Cartes Chance : une seule devant soi (Chance 🍀 ou Vol de point 🟣).
+/// Un joueur qui en a déjà une est grisé dans ces deux catégories.
+/// Le Vol de point se joue tout de suite (choix de l'adversaire) ou se
+/// garde ; une carte gardée se joue aussi ici à la fin d'une manche.
 Future<RoundOutcome?> showEndOfRoundSheet(
     BuildContext context, {
       required GameSessionController controller,
@@ -37,7 +42,7 @@ Future<RoundOutcome?> showEndOfRoundSheet(
 
 /// Catégorie de carte attribuée à un joueur pour la manche en cours.
 /// Sert uniquement à calculer les exclusions croisées entre grilles.
-enum _CardCategory { correct, bomb, chance }
+enum _CardCategory { correct, bomb, chance, steal }
 
 class _EndOfRoundSheet extends StatefulWidget {
   final GameSessionController controller;
@@ -57,6 +62,12 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
   /// (absent = il garde la bombe).
   final Map<String, ChanceUse> _chanceUses = {};
 
+  /// Joueurs qui ont attrapé une carte Vol de point cette manche.
+  final Set<String> _stealIds = {};
+
+  /// Vol de point joué : voleur → adversaire volé (absent = carte gardée).
+  final Map<String, String> _stealVictims = {};
+
   GameSessionController get _c => widget.controller;
 
   /// Joueurs pouvant attraper une carte : ni éliminés, ni exclus de la
@@ -70,8 +81,42 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
     if (_correctPlayerId != null) map[_correctPlayerId!] = _CardCategory.correct;
     for (final id in _bombIds) map[id] = _CardCategory.bomb;
     for (final id in _chanceIds) map[id] = _CardCategory.chance;
+    for (final id in _stealIds) map[id] = _CardCategory.steal;
     return map;
   }
+
+  /// Joueurs qui ont déjà une carte Chance devant eux (Chance ou Vol de
+  /// point) : ils ne peuvent pas en prendre une autre.
+  Set<String> get _chanceHolders => {
+        for (final p in _c.players)
+          if (p.hasChanceCard) p.id,
+      };
+
+  /// Joueurs qui peuvent jouer un Vol de point à la fin de cette manche :
+  /// ceux qui viennent d'en attraper un, puis ceux qui en gardaient un.
+  List<GamePlayer> get _thieves => [
+        for (final id in _stealIds)
+          if (_c.playerById(id) != null) _c.playerById(id)!,
+        for (final p in _c.players)
+          if (p.steals > 0 && !p.isEliminated && !_stealIds.contains(p.id)) p,
+      ];
+
+  /// Points d'un joueur une fois la bonne réponse de la manche comptée.
+  int _pointsAfterCorrect(GamePlayer p) => p.points + (p.id == _correctPlayerId ? 1 : 0);
+
+  /// Points encore « volables » chez [victim] si [thiefId] le choisit
+  /// (les autres vols déjà choisis sur lui sont déduits).
+  int _stealablePoints(GamePlayer victim, String thiefId) {
+    final others = _stealVictims.entries.where((e) => e.key != thiefId && e.value == victim.id).length;
+    return _pointsAfterCorrect(victim) - others;
+  }
+
+  /// Adversaires que [thiefId] peut voler : en jeu, avec au moins un point
+  /// (bonne réponse de la manche comprise).
+  List<GamePlayer> _stealTargetsFor(String thiefId) => [
+        for (final p in _c.players)
+          if (p.id != thiefId && !p.isEliminated && _pointsAfterCorrect(p) > 0) p,
+      ];
 
   /// Bombe transmise : toujours au voisin encore en jeu de ce côté,
   /// même s'il a déjà attrapé une carte ce tour-ci.
@@ -84,6 +129,15 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
       final holder = _c.playerById(id);
       if (!_bombIds.contains(id) || holder == null || holder.chances <= 0) _chanceUses.remove(id);
     }
+    // Vol de point : le voleur doit toujours avoir sa carte, et l'adversaire
+    // choisi doit encore avoir un point à perdre.
+    final thiefIds = {for (final t in _thieves) t.id};
+    for (final thief in [..._stealVictims.keys]) {
+      final victim = _c.playerById(_stealVictims[thief]);
+      if (!thiefIds.contains(thief) || victim == null || _stealablePoints(victim, thief) <= 0) {
+        _stealVictims.remove(thief);
+      }
+    }
   }
 
   /// Retire un joueur de toutes les catégories AUTRES que celle
@@ -95,6 +149,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
       _chanceUses.remove(id);
     }
     if (keep != _CardCategory.chance) _chanceIds.remove(id);
+    if (keep != _CardCategory.steal) _stealIds.remove(id);
   }
 
   void _update(VoidCallback change) {
@@ -130,6 +185,21 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
         }
       });
 
+  void _toggleSteal(String id) => _update(() {
+        if (!_stealIds.remove(id)) {
+          _clearOtherCategories(id, _CardCategory.steal);
+          _stealIds.add(id);
+        }
+      });
+
+  void _setStealVictim(String thiefId, String? victimId) => _update(() {
+        if (victimId == null) {
+          _stealVictims.remove(thiefId);
+        } else {
+          _stealVictims[thiefId] = victimId;
+        }
+      });
+
   void _setChanceUse(String holderId, ChanceUse? use) => _update(() {
         if (use == null) {
           _chanceUses.remove(holderId);
@@ -142,6 +212,8 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
         correctPlayerId: _correctPlayerId,
         bombs: [for (final id in _bombIds) BombCatch(id, chance: _chanceUses[id])],
         chanceCatcherIds: _chanceIds.toList(),
+        stealCatcherIds: _stealIds.toList(),
+        steals: [for (final e in _stealVictims.entries) PointSteal(e.key, e.value)],
       );
 
   /// Joueurs qui seront éliminés à la validation (3e bombe).
@@ -163,6 +235,26 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
     final excludedPlayers = _c.excludedThisRound;
     final assignments = _assignments;
     final eliminations = _upcomingEliminations;
+    final holders = _chanceHolders;
+    final thieves = _thieves;
+    final reserveThieves = thieves.where((t) => !_stealIds.contains(t.id)).toList();
+    // Chance et Vol de point : grisés si déjà une autre carte cette manche,
+    // ou si le joueur a déjà une carte Chance devant lui.
+    Set<String> lockedFor(_CardCategory cat) => {
+          for (final e in assignments.entries)
+            if (e.value != cat) e.key,
+          ...holders,
+        };
+    Widget stealRow(GamePlayer thief) => _StealResolutionRow(
+          thief: thief,
+          caughtNow: _stealIds.contains(thief.id),
+          victimId: _stealVictims[thief.id],
+          targets: [
+            for (final p in _stealTargetsFor(thief.id))
+              (player: p, points: _pointsAfterCorrect(p), available: _stealablePoints(p, thief.id) > 0),
+          ],
+          onChanged: (victimId) => _setStealVictim(thief.id, victimId),
+        );
 
     return DraggableScrollableSheet(
       initialChildSize: 0.88,
@@ -262,13 +354,46 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                     allPlayers: _c.players,
                     players: _selectable,
                     selected: _chanceIds,
-                    disabledIds: assignments.entries
-                        .where((e) => e.value != _CardCategory.chance)
-                        .map((e) => e.key)
-                        .toSet(),
+                    disabledIds: lockedFor(_CardCategory.chance),
                     accent: TouchlyColors.answerB,
                     onTap: _toggleChance,
                   ),
+                  const SizedBox(height: 22),
+                  const _SectionLabel(emoji: '🟣', label: 'Qui a chopé un Vol de point ?'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Il vole un point à un adversaire tout de suite, ou garde la carte pour plus tard.',
+                    style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 11.5),
+                  ),
+                  const SizedBox(height: 10),
+                  _PlayerChipGrid(
+                    allPlayers: _c.players,
+                    players: _selectable,
+                    selected: _stealIds,
+                    disabledIds: lockedFor(_CardCategory.steal),
+                    accent: TouchlyColors.cardViolet,
+                    onTap: _toggleSteal,
+                  ),
+                  for (final id in _stealIds)
+                    if (_c.playerById(id) != null) stealRow(_c.playerById(id)!),
+                  if (holders.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '1 carte Chance maximum devant soi : ceux qui en ont déjà une (🍀 ou 🟣) sont grisés.',
+                      style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.7), fontSize: 11),
+                    ),
+                  ],
+                  // ── Cartes Vol de point gardées des manches précédentes ──
+                  if (reserveThieves.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    const _SectionLabel(emoji: '🟣', label: 'Vol de point en réserve'),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Ces joueurs gardent une carte Vol de point : ils peuvent la jouer maintenant.',
+                      style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 11.5),
+                    ),
+                    for (final t in reserveThieves) stealRow(t),
+                  ],
                   if (eliminations.isNotEmpty) ...[
                     const SizedBox(height: 22),
                     _EliminationReminderCard(players: eliminations),
@@ -302,7 +427,7 @@ class _ExcludedReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
-    decoration: touchlySticker(color: Colors.white, radius: 18, depth: 4),
+    decoration: touchlyGlass(radius: 18),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Text('🖐️', style: TextStyle(fontSize: 15)),
@@ -314,7 +439,7 @@ class _ExcludedReminderCard extends StatelessWidget {
                 : 'Exclu de cette manche (touche avant le GO)',
             style: const TextStyle(
                 fontFamily: TouchlyFonts.card,
-                color: TouchlyColors.brandRed,
+                color: TouchlyColors.error,
                 fontSize: 14,
                 fontWeight: FontWeight.w800),
           ),
@@ -323,8 +448,8 @@ class _ExcludedReminderCard extends StatelessWidget {
       const SizedBox(height: 8),
       Text(
         '${players.map((p) => p.name).join(', ')} — pas de point, pas de bombe, pas de chance sur cette question. Retour au jeu dès la prochaine.',
-        style: TextStyle(
-            color: TouchlyColors.ink.withOpacity(0.75),
+        style: const TextStyle(
+            color: TouchlyColors.textSub,
             fontSize: 12.5,
             height: 1.4),
       ),
@@ -397,12 +522,9 @@ class _PlayerChipGrid extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: touchlySticker(
-                color: isSelected ? accent : Colors.white,
-                radius: 16,
-                borderWidth: isSelected ? 3 : 2,
-                depth: isSelected ? 1.5 : 3.5,
-              ),
+              decoration: isSelected
+                  ? touchlySticker(color: accent, radius: 16, borderWidth: 3, depth: 1.5)
+                  : touchlyGlass(radius: 16, borderWidth: 2),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(
                   width: 22,
@@ -427,15 +549,18 @@ class _PlayerChipGrid extends StatelessWidget {
                 Text(p.name,
                     style: TextStyle(
                         fontFamily: TouchlyFonts.card,
-                        color: isSelected ? TouchlyColors.onColor(accent) : TouchlyColors.ink,
+                        color: isSelected ? TouchlyColors.onColor(accent) : TouchlyColors.white,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800)),
-                // Bombes et cartes Chance déjà devant le joueur
-                if (p.bombs > 0 || p.chances > 0) ...[
+                // Bombes et carte Chance déjà devant le joueur
+                if (p.bombs > 0 || p.hasChanceCard) ...[
                   const SizedBox(width: 6),
                   Text(
-                    '${p.bombs > 0 ? '💣${p.bombs}' : ''}${p.bombs > 0 && p.chances > 0 ? ' ' : ''}'
-                    '${p.chances > 0 ? '🍀${p.chances}' : ''}',
+                    [
+                      if (p.bombs > 0) '💣${p.bombs}',
+                      if (p.chances > 0) '🍀',
+                      if (p.steals > 0) '🟣',
+                    ].join(' '),
                     style: const TextStyle(fontSize: 10.5),
                   ),
                 ],
@@ -511,7 +636,7 @@ class _BombResolutionRow extends StatelessWidget {
           )
         else ...[
           Text(
-            '🍀 ${player.name} a ${player.chances} carte${player.chances > 1 ? 's' : ''} Chance. En jouer une ?',
+            '🍀 ${player.name} a une carte Chance. La jouer ?',
             style: const TextStyle(color: TouchlyColors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -528,6 +653,74 @@ class _BombResolutionRow extends StatelessWidget {
               passPill(right, ChanceUse.passRight, '➡️', 'à ma droite'),
               passPill(left, ChanceUse.passLeft, '⬅️', 'à ma gauche'),
             ],
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Vol de point : choix de l'adversaire volé (avec ses points), ou carte
+/// gardée pour plus tard. Si personne n'a de point, la carte est gardée.
+class _StealResolutionRow extends StatelessWidget {
+  final GamePlayer thief;
+  final bool caughtNow;
+  final String? victimId;
+  final List<({GamePlayer player, int points, bool available})> targets;
+  final ValueChanged<String?> onChanged;
+
+  const _StealResolutionRow({
+    required this.thief,
+    required this.caughtNow,
+    required this.victimId,
+    required this.targets,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const violet = TouchlyColors.cardViolet;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Color.lerp(TouchlyColors.surface, violet, 0.32),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: violet, width: 2),
+        boxShadow: const [BoxShadow(color: TouchlyColors.cardVioletDeep, offset: Offset(0, 4))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+          caughtNow ? '🟣 ${thief.name} a un Vol de point !' : '🟣 ${thief.name} garde un Vol de point',
+          style: const TextStyle(color: TouchlyColors.white, fontSize: 13, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 6),
+        if (targets.isEmpty)
+          Text(
+            'Personne n\'a encore de point : ${thief.name} garde la carte pour plus tard.',
+            style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.85), fontSize: 11.5),
+          )
+        else ...[
+          const Text(
+            'À qui voler un point ?',
+            style: TextStyle(color: TouchlyColors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _ResPill(
+              label: 'La garder pour plus tard',
+              selected: victimId == null,
+              onTap: () => onChanged(null),
+            ),
+            for (final t in targets)
+              Opacity(
+                opacity: t.available || victimId == t.player.id ? 1 : 0.4,
+                child: _ResPill(
+                  label: '${t.player.name} · ⭐ ${t.points} pt${t.points > 1 ? 's' : ''}',
+                  selected: victimId == t.player.id,
+                  onTap: t.available ? () => onChanged(t.player.id) : () {},
+                ),
+              ),
           ]),
         ],
       ]),

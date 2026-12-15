@@ -91,11 +91,14 @@ flutter:
     - lib/assets/images/hands/   # mains élastiques (écran d'accueil)
     - lib/assets/images/cards/   # cartes réponse A / B / C du jeu physique
     - lib/assets/fonts/OFL.txt   # licences des polices (SIL OFL 1.1)
+    - lib/assets/fonts/LuckiestGuy-LICENSE.txt   # licence Luckiest Guy (Apache 2.0)
 
-  # Polices Touchly (toutes sous licence libre SIL OFL 1.1) :
-  #  - Fredoka : texte courant, ronde et lisible ;
-  #  - Sniglet : police des cartes du jeu physique (questions, titres) ;
-  #  - Lilita One : boutons et étiquettes, comme les lettres du logo.
+  # Polices Touchly (licences libres) :
+  #  - Fredoka : texte courant, ronde et lisible (SIL OFL 1.1) ;
+  #  - Montserrat : texte des cartes question imprimées : questions,
+  #    réponses, titres de pages et de sections (SIL OFL 1.1) ;
+  #  - Luckiest Guy : titre « Question 1 » des cartes imprimées, boutons,
+  #    étiquettes et chiffres (Apache 2.0).
   fonts:
     - family: Fredoka
       fonts:
@@ -106,14 +109,19 @@ flutter:
           weight: 600
         - asset: lib/assets/fonts/Fredoka-Bold.ttf
           weight: 700
-    - family: Sniglet
+    # Pas de Montserrat Black (900) : même une graisse 900 demandée
+    # reste en ExtraBold, comme sur les cartes imprimées.
+    - family: Montserrat
       fonts:
-        - asset: lib/assets/fonts/Sniglet-Regular.ttf
-        - asset: lib/assets/fonts/Sniglet-ExtraBold.ttf
+        - asset: lib/assets/fonts/Montserrat-SemiBold.ttf
+          weight: 600
+        - asset: lib/assets/fonts/Montserrat-Bold.ttf
+          weight: 700
+        - asset: lib/assets/fonts/Montserrat-ExtraBold.ttf
           weight: 800
-    - family: LilitaOne
+    - family: LuckiestGuy
       fonts:
-        - asset: lib/assets/fonts/LilitaOne-Regular.ttf
+        - asset: lib/assets/fonts/LuckiestGuy-Regular.ttf
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.

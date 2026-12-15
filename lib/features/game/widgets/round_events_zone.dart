@@ -93,7 +93,7 @@ class _EarlyTouchActionCard extends StatelessWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: touchlySticker(color: Colors.white, radius: 12, borderWidth: 2, depth: 2.5),
+              decoration: touchlyGlass(radius: 12, opacity: 0.22, borderWidth: 2, border: Colors.white.withOpacity(0.7)),
               child: const Center(
                 child: Text('🖐️', style: TextStyle(fontSize: 20)),
               ),
@@ -147,7 +147,7 @@ class _ExcludedBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: touchlySticker(color: Colors.white, radius: 20, depth: 4),
+      decoration: touchlyGlass(radius: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -159,7 +159,7 @@ class _ExcludedBanner extends StatelessWidget {
                 child: Text('Exclus de cette manche',
                     style: TextStyle(
                         fontFamily: TouchlyFonts.card,
-                        color: TouchlyColors.brandRed,
+                        color: TouchlyColors.error,
                         fontSize: 15,
                         fontWeight: FontWeight.w800)),
               ),
@@ -202,12 +202,13 @@ class _ExcludedBanner extends StatelessWidget {
                     child: Container(
                       width: 18,
                       height: 18,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.28),
                         shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white.withOpacity(0.8), width: 1.2),
                       ),
                       child: const Icon(Icons.close_rounded,
-                          size: 12, color: TouchlyColors.ink),
+                          size: 12, color: TouchlyColors.white),
                     ),
                   ),
                 ],

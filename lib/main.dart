@@ -30,7 +30,9 @@ Future<void> main() async {
   // Licences des polices Touchly (affichée dans « Licences » de l'appli).
   LicenseRegistry.addLicense(() async* {
     final text = await rootBundle.loadString('lib/assets/fonts/OFL.txt');
-    yield LicenseEntryWithLineBreaks(const ['Lilita One', 'Fredoka', 'Sniglet'], text);
+    yield LicenseEntryWithLineBreaks(const ['Fredoka', 'Montserrat'], text);
+    final apache = await rootBundle.loadString('lib/assets/fonts/LuckiestGuy-LICENSE.txt');
+    yield LicenseEntryWithLineBreaks(const ['Luckiest Guy'], apache);
   });
 
   runApp(const TouchlyApp());

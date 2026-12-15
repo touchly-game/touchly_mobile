@@ -341,17 +341,20 @@ class ThemeCard extends StatelessWidget {
                             animate: animate && isActive,
                           ),
                         ),
-                        Text(
-                          v.title,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: TouchlyFonts.display,
-                            color: Colors.white,
-                            fontSize: compact ? 21 : 25,
-                            height: 1.1,
-                            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
+                        // Titre en Luckiest Guy (majuscules) : rétrécit s'il est trop long.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            v.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontFamily: TouchlyFonts.display,
+                              color: Colors.white,
+                              fontSize: compact ? 20 : 23,
+                              height: 1.1,
+                              shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
+                            ),
                           ),
                         ),
                         if (v.keywords.isNotEmpty && !tiny) ...[
@@ -496,15 +499,17 @@ class _StartTestButtonState extends State<StartTestButton> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Flexible(
-                  child: Text(
-                    'Commencer le test',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: TouchlyFonts.display,
-                      color: v.onAccent,
-                      fontSize: 17,
-                      letterSpacing: 0.3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Commencer le test',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: TouchlyFonts.display,
+                        color: v.onAccent,
+                        fontSize: 15.5,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ),

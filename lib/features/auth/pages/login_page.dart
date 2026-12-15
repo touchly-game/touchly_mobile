@@ -540,7 +540,7 @@ class _RegisterCalloutState extends State<_RegisterCallout>
             children: [
               Container(
                 width: 46, height: 46,
-                decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 2.5),
+                decoration: touchlyGlass(shape: BoxShape.circle, opacity: 0.28, borderWidth: 2, border: TouchlyColors.ink.withOpacity(0.6)),
                 child: const Icon(Icons.person_add_alt_1_rounded,
                     color: TouchlyColors.ink, size: 22),
               ),

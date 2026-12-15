@@ -60,13 +60,15 @@ class HalftonePainter extends CustomPainter {
   bool shouldRepaint(HalftonePainter old) => old.opacity != opacity;
 }
 
-/// Rayons BD qui partent du centre, comme le fond des cartes du jeu
-/// physique (cartes question et cartes réponse A / B / C).
+/// Traits de vitesse façon BD, comme le fond des nouvelles cartes question :
+/// de fins traits effilés partent des bords vers le centre sans l'atteindre
+/// (plus de rayons pleins en éventail). [dark] colore la plupart des traits,
+/// [light] quelques traits clairs. Le dessin est toujours le même.
 class RaysPainter extends CustomPainter {
   final Color base;
   final Color light;
   final Color dark;
-  final int rays;
+  final int rays; // densité : rays × 3 traits
   final double turn; // rotation 0 → 1
   final Offset center; // en fraction de la taille (0.5, 0.5 = centre)
 
@@ -79,30 +81,48 @@ class RaysPainter extends CustomPainter {
     this.center = const Offset(0.5, 0.5),
   });
 
+  /// Valeur pseudo-aléatoire stable entre 0 et 1.
+  static double _hash(int i, int k) {
+    final x = math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+    return x - x.floorToDouble();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = base);
     final c = Offset(size.width * center.dx, size.height * center.dy);
-    final r = size.longestSide * 1.2;
-    final step = 2 * math.pi / rays;
+    var r = 0.0;
+    for (final p in [Offset.zero, Offset(size.width, 0), Offset(0, size.height), Offset(size.width, size.height)]) {
+      r = math.max(r, (p - c).distance);
+    }
+    r *= 1.02;
+    final n = rays * 3;
+    final step = 2 * math.pi / n;
+    final rot = turn * 2 * math.pi;
     final pLight = Paint()..color = light;
     final pDark = Paint()..color = dark;
-    for (var i = 0; i < rays; i++) {
-      // Largeurs irrégulières : l'aspect « dessiné à la main » des cartes.
-      final a = i * step + turn * 2 * math.pi;
-      final w = step * (0.18 + 0.22 * ((i * 7) % 5) / 4);
+    for (var i = 0; i < n; i++) {
+      // Angle, longueur et épaisseur irréguliers : l'aspect « dessiné à la main ».
+      final a = i * step + (_hash(i, 1) - 0.5) * step * 0.9 + rot;
+      final inner = r * (0.22 + 0.40 * _hash(i, 2));
+      final w = step * (0.12 + 0.42 * _hash(i, 3));
       final path = Path()
-        ..moveTo(c.dx, c.dy)
+        ..moveTo(c.dx + math.cos(a) * inner, c.dy + math.sin(a) * inner)
         ..lineTo(c.dx + math.cos(a - w / 2) * r, c.dy + math.sin(a - w / 2) * r)
         ..lineTo(c.dx + math.cos(a + w / 2) * r, c.dy + math.sin(a + w / 2) * r)
         ..close();
-      canvas.drawPath(path, i.isEven ? pLight : pDark);
+      canvas.drawPath(path, i % 5 == 2 ? pLight : pDark);
     }
   }
 
   @override
   bool shouldRepaint(RaysPainter old) =>
-      old.base != base || old.light != light || old.dark != dark || old.turn != turn || old.center != center;
+      old.base != base ||
+      old.light != light ||
+      old.dark != dark ||
+      old.rays != rays ||
+      old.turn != turn ||
+      old.center != center;
 }
 
 /// Décoration « autocollant » : fond, contour franc, ombre pleine décalée.
@@ -126,6 +146,26 @@ BoxDecoration touchlySticker({
   );
 }
 
+/// Boîte transparente (remplace les boîtes blanches) : on voit le bleu du
+/// fond à travers. Pas d'ombre pleine : elle se verrait par transparence.
+/// Le texte posé dessus est blanc ([TouchlyColors.white] / [TouchlyColors.textSub]).
+BoxDecoration touchlyGlass({
+  double radius = 22,
+  Color? tint,
+  double opacity = 0.10,
+  Color? border,
+  double borderWidth = 1.8,
+  BoxShape shape = BoxShape.rectangle,
+}) {
+  final t = tint ?? Colors.white;
+  return BoxDecoration(
+    color: t.withOpacity(tint == null ? opacity : opacity + 0.06),
+    shape: shape,
+    borderRadius: shape == BoxShape.circle ? null : BorderRadius.circular(radius),
+    border: Border.all(color: border ?? t.withOpacity(tint == null ? 0.30 : 0.75), width: borderWidth),
+  );
+}
+
 /// Fond des feuilles du bas : marine, coins ronds, liseré blanc.
 BoxDecoration touchlySheetDecoration({Color color = TouchlyColors.surface}) => BoxDecoration(
       color: color,
@@ -133,7 +173,8 @@ BoxDecoration touchlySheetDecoration({Color color = TouchlyColors.surface}) => B
       border: Border.all(color: Colors.white.withOpacity(0.85), width: 3),
     );
 
-/// Texte avec contour (titres des cartes du jeu physique : « Question 1 »).
+/// Texte avec contour (comme sur les cartes imprimées : titre « Question 1 »,
+/// question et réponses en noir cerclé de blanc).
 class StrokeText extends StatelessWidget {
   final String text;
   final TextStyle style;
@@ -171,9 +212,13 @@ class StrokeText extends StatelessWidget {
             decorationThickness: 2.2,
           )
         : style;
+    // « … » seulement s'il y a une limite de lignes : sans [maxLines],
+    // Flutter couperait le texte dès la première ligne. Le texte s'affiche
+    // donc en entier (sur plusieurs lignes si besoin).
+    final overflow = maxLines == null ? null : TextOverflow.ellipsis;
     return Stack(children: [
-      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: stroke),
-      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: fill),
+      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: overflow, style: stroke),
+      Text(text, textAlign: textAlign, maxLines: maxLines, overflow: overflow, style: fill),
     ]);
   }
 }
@@ -257,9 +302,13 @@ class StickerBadge extends StatelessWidget {
             Icon(icon, size: fontSize + 3, color: fg),
             SizedBox(width: fontSize * 0.3),
           ],
-          Text(
-            label,
-            style: TextStyle(fontFamily: TouchlyFonts.display, fontSize: fontSize, color: fg, letterSpacing: 0.4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontFamily: TouchlyFonts.display, fontSize: fontSize, color: fg, letterSpacing: 0.4),
+            ),
           ),
         ]),
       ),
@@ -364,16 +413,19 @@ class _StickerButtonState extends State<StickerButton> {
                           Icon(widget.icon, color: fg, size: h * 0.36),
                           const SizedBox(width: 8),
                         ],
+                        // Un libellé trop long rétrécit au lieu d'être coupé.
                         Flexible(
-                          child: Text(
-                            widget.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: TouchlyFonts.display,
-                              color: fg,
-                              fontSize: (h * 0.32).clamp(14.0, 19.0),
-                              letterSpacing: 0.4,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: TouchlyFonts.display,
+                                color: fg,
+                                fontSize: (h * 0.29).clamp(13.0, 17.0),
+                                letterSpacing: 0.4,
+                              ),
                             ),
                           ),
                         ),
@@ -744,7 +796,7 @@ class TouchlyBackButton extends StatelessWidget {
   }
 }
 
-/// Snackbar Touchly : étiquette blanche (ou rouge en cas d'erreur).
+/// Snackbar Touchly : étiquette bleu nuit (ou rouge en cas d'erreur).
 void showTouchlySnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -755,15 +807,14 @@ void showTouchlySnack(BuildContext context, String message, {bool error = false}
         const SizedBox(width: 10),
         Expanded(
           child: Text(message,
-              style: TextStyle(
-                  color: error ? Colors.white : TouchlyColors.ink, fontWeight: FontWeight.w600)),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
         ),
       ]),
-      backgroundColor: error ? TouchlyColors.brandRed : Colors.white,
+      backgroundColor: error ? TouchlyColors.brandRed : TouchlyColors.surface,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: TouchlyColors.ink, width: 2.5),
+        side: BorderSide(color: Colors.white.withOpacity(0.6), width: 2),
       ),
       margin: EdgeInsets.fromLTRB(
         math.max(16, (MediaQuery.sizeOf(context).width - 560) / 2),

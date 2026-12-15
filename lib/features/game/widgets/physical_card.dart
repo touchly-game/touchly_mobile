@@ -20,29 +20,38 @@ class _ToneStyle {
   final Color base;
   final Color light;
   final Color dark;
+  final Color band; // bande centrale unie (question + réponses)
   final String leftHand;
   final String rightHand;
-  const _ToneStyle(this.base, this.light, this.dark, this.leftHand, this.rightHand);
+  const _ToneStyle(this.base, this.light, this.dark, this.band, this.leftHand, this.rightHand);
 }
 
+// Comme les cartes imprimées : la bande centrale de la carte bleue est un
+// peu plus foncée que ses bords, celle de la carte rouge est du même rouge.
 const _blueTone = _ToneStyle(
-  TouchlyColors.questionBlue, Color(0xFF94BEF3), Color(0xFF4A82D1), 'red', 'green',
+  TouchlyColors.questionBlue, Color(0xFF5AAEE2), Color(0xFF1F6FAE), Color(0xFF3191CB), 'red', 'green',
 );
 const _redTone = _ToneStyle(
-  TouchlyColors.questionRed, Color(0xFFF38A77), Color(0xFFD03A26), 'blue', 'yellow',
+  TouchlyColors.questionRed, Color(0xFFEE6763), Color(0xFFBF1F1D), TouchlyColors.questionRed, 'blue', 'yellow',
 );
 
 _ToneStyle _styleOf(CardTone t) => t == CardTone.blue ? _blueTone : _redTone;
 
-/// Carte question : rayons BD, « Question N » souligné et cerclé de blanc,
-/// question en Sniglet comme sur les cartes imprimées, réponses précédées
-/// des cartes A / B / C, et deux mains élastiques dans les coins du bas.
+/// Carte question, comme les cartes imprimées (dernière version) : traits BD
+/// en haut et en bas, « Question N » en Luckiest Guy cerclé de blanc, bande
+/// centrale unie avec la question et les réponses en Montserrat noir cerclé
+/// de blanc, réponses précédées des cartes A / B / C, et deux mains
+/// élastiques dans les coins du bas.
 class PhysicalQuestionCard extends StatelessWidget {
   final int number;
   final String question;
   final List<String> answers; // A, B, C
   final String correctLetter;
   final bool showAnswers;
+
+  /// Nombre de réponses déjà annoncées par la voix : elles apparaissent
+  /// une par une (3 = toutes).
+  final int answersShown;
   final bool revealed;
 
   /// Ce que la voix est en train de lire : -1 = la question,
@@ -62,6 +71,7 @@ class PhysicalQuestionCard extends StatelessWidget {
     required this.answers,
     required this.correctLetter,
     required this.showAnswers,
+    this.answersShown = 3,
     required this.revealed,
     this.readingIndex,
     this.tag,
@@ -71,8 +81,9 @@ class PhysicalQuestionCard extends StatelessWidget {
   static const _letters = ['A', 'B', 'C'];
   static const _cardAngles = [-0.07, 0.05, -0.04];
 
+  /// Réponses visibles : non vides, et déjà annoncées par la voix.
   List<int> get _shownAnswers => [
-        for (var i = 0; i < 3 && i < answers.length; i++)
+        for (var i = 0; i < 3 && i < answers.length && i < answersShown; i++)
           if (answers[i].trim().isNotEmpty) i,
       ];
 
@@ -101,6 +112,7 @@ class PhysicalQuestionCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(25),
         child: Stack(children: [
+          // Traits BD (visibles en haut et en bas, autour de la bande).
           Positioned.fill(
             child: RepaintBoundary(
               child: CustomPaint(
@@ -108,91 +120,88 @@ class PhysicalQuestionCard extends StatelessWidget {
                   base: tone.base,
                   light: tone.light,
                   dark: tone.dark,
-                  center: const Offset(0.5, 0.4),
-                ),
-              ),
-            ),
-          ),
-          // Centre plus calme, comme la zone de texte des cartes imprimées.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.05),
-                  radius: 0.85,
-                  colors: [tone.base, tone.base.withOpacity(0.92), tone.base.withOpacity(0)],
-                  stops: const [0.0, 0.55, 1.0],
+                  center: const Offset(0.5, 0.45),
                 ),
               ),
             ),
           ),
           _CardHand(color: tone.leftHand, left: true),
           _CardHand(color: tone.rightHand, left: false),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 62),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (tag != null) ...[tag!, const SizedBox(height: 10)],
-                StrokeText(
-                  'Question $number',
-                  underline: true,
-                  strokeWidth: 6,
-                  style: const TextStyle(
-                    fontFamily: TouchlyFonts.card,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 30,
-                    color: TouchlyColors.ink,
-                    height: 1.15,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                AnimatedScale(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutBack,
-                  scale: readingIndex == -1 ? 1.03 : 1,
-                  child: Text(
-                    question,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: TouchlyFonts.card,
-                      fontWeight: FontWeight.w800,
-                      fontSize: _questionSize,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Haut de la carte : le titre sur les traits.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (tag != null) ...[tag!, const SizedBox(height: 10)],
+                  StrokeText(
+                    'Question $number',
+                    strokeWidth: 6,
+                    style: const TextStyle(
+                      fontFamily: TouchlyFonts.display,
+                      fontSize: 32,
                       color: TouchlyColors.ink,
-                      height: 1.28,
+                      height: 1.15,
                     ),
                   ),
-                ),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 380),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: !showAnswers
-                      ? const SizedBox(width: double.infinity)
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 18),
-                          child: Column(
-                            children: [
-                              // Une réponse vide n'est pas affichée (questions Vrai / Faux).
-                              for (final i in _shownAnswers)
-                                Padding(
-                                  padding: EdgeInsets.only(bottom: i != _shownAnswers.last ? 12 : 0),
-                                  child: PhysicalAnswerRow(
-                                    letter: _letters[i],
-                                    text: answers[i],
-                                    cardAngle: _cardAngles[i],
-                                    reading: readingIndex == i,
-                                    revealed: revealed,
-                                    isCorrect: _letters[i] == correctLetter,
-                                    delayMs: 90 * i,
+                ]),
+              ),
+              // Bande centrale unie : la question et les réponses.
+              Container(
+                width: double.infinity,
+                color: tone.band,
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  AnimatedScale(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutBack,
+                    scale: readingIndex == -1 ? 1.03 : 1,
+                    child: StrokeText(
+                      question,
+                      strokeWidth: 3.5,
+                      style: TextStyle(
+                        fontFamily: TouchlyFonts.card,
+                        fontWeight: FontWeight.w800,
+                        fontSize: _questionSize,
+                        color: TouchlyColors.ink,
+                        height: 1.28,
+                      ),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 380),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: !showAnswers || _shownAnswers.isEmpty
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 18),
+                            child: Column(
+                              children: [
+                                // Une réponse vide n'est pas affichée (questions Vrai / Faux).
+                                for (final i in _shownAnswers)
+                                  Padding(
+                                    padding: EdgeInsets.only(bottom: i != _shownAnswers.last ? 12 : 0),
+                                    child: PhysicalAnswerRow(
+                                      letter: _letters[i],
+                                      text: answers[i],
+                                      cardAngle: _cardAngles[i],
+                                      reading: readingIndex == i,
+                                      revealed: revealed,
+                                      isCorrect: _letters[i] == correctLetter,
+                                      delayMs: 90 * i,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                ),
-              ],
-            ),
+                  ),
+                ]),
+              ),
+              // Bas de la carte : les traits et les deux mains.
+              const SizedBox(height: 62),
+            ],
           ),
           if (overlay != null) Positioned.fill(child: IgnorePointer(child: Center(child: overlay))),
         ]),
@@ -238,8 +247,9 @@ class _CardHand extends StatelessWidget {
   }
 }
 
-/// Une réponse : la carte A / B / C du jeu, puis la réponse sur une
-/// étiquette blanche. S'anime quand la voix la lit et à la révélation.
+/// Une réponse : la carte A / B / C du jeu, puis la réponse dans une boîte
+/// transparente (texte noir cerclé de blanc, comme sur les cartes imprimées).
+/// S'anime quand la voix la lit et à la révélation.
 class PhysicalAnswerRow extends StatelessWidget {
   final String letter;
   final String text;
@@ -264,7 +274,6 @@ class PhysicalAnswerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final showCorrect = revealed && isCorrect;
     final showWrong = revealed && !isCorrect;
-    final letterColor = AnswerLetterCard.colorOf(letter);
 
     final row = AnimatedOpacity(
       duration: const Duration(milliseconds: 350),
@@ -292,23 +301,25 @@ class PhysicalAnswerRow extends StatelessWidget {
                 duration: const Duration(milliseconds: 300),
                 padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                 decoration: BoxDecoration(
-                  color: showCorrect ? TouchlyColors.cardGreen : Colors.white,
+                  color: showCorrect
+                      ? TouchlyColors.cardGreen
+                      : Colors.white.withOpacity(reading ? 0.30 : 0.16),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: reading ? letterColor : TouchlyColors.ink,
-                    width: reading ? 3.5 : 2.5,
+                    color: showCorrect || reading ? Colors.white : Colors.white.withOpacity(0.7),
+                    width: reading ? 3.5 : 2,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: showCorrect ? TouchlyColors.cardGreenDeep : TouchlyColors.ink,
-                      offset: const Offset(0, 3.5),
-                    ),
-                  ],
+                  boxShadow: showCorrect
+                      ? const [BoxShadow(color: TouchlyColors.cardGreenDeep, offset: Offset(0, 3.5))]
+                      : null,
                 ),
                 child: Row(children: [
                   Expanded(
-                    child: Text(
+                    child: StrokeText(
                       text,
+                      textAlign: TextAlign.left,
+                      strokeWidth: 3,
+                      strokeColor: showCorrect ? TouchlyColors.ink : Colors.white,
                       style: TextStyle(
                         fontFamily: TouchlyFonts.card,
                         fontWeight: FontWeight.w800,
@@ -370,7 +381,10 @@ class _PopIn extends StatelessWidget {
       );
 }
 
-/// Explosion BD « GO ! » posée sur la carte au signal de départ.
+/// Texte de l'explosion pendant le décompte : « 3 », « 2 », « 1 », puis « GO ! ».
+String countdownLabel(int? value) => value == null || value <= 0 ? 'GO !' : '$value';
+
+/// Explosion BD « 3, 2, 1, GO ! » posée sur la carte au signal de départ.
 class GoBurst extends StatelessWidget {
   final String label;
   const GoBurst({super.key, this.label = 'GO !'});
@@ -440,7 +454,7 @@ class FuseTimerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 4),
+      decoration: touchlyGlass(radius: 22),
       child: Row(children: [
         const Text('💣', style: TextStyle(fontSize: 26)),
         const SizedBox(width: 10),
@@ -452,7 +466,8 @@ class FuseTimerBar extends StatelessWidget {
                 fontFamily: TouchlyFonts.card,
                 fontWeight: FontWeight.w800,
                 fontSize: 15,
-                color: TouchlyColors.ink,
+                color: Colors.white,
+                shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
               ),
             ),
             const SizedBox(height: 6),
@@ -466,7 +481,7 @@ class FuseTimerBar extends StatelessWidget {
                   child: Stack(clipBehavior: Clip.none, children: [
                     Container(
                       decoration: BoxDecoration(
-                        color: TouchlyColors.ink.withOpacity(0.12),
+                        color: TouchlyColors.ink.withOpacity(0.30),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: TouchlyColors.ink, width: 2),
                       ),
@@ -502,7 +517,8 @@ class FuseTimerBar extends StatelessWidget {
             style: TextStyle(
               fontFamily: TouchlyFonts.display,
               fontSize: 34,
-              color: secondsLeft <= 2 ? TouchlyColors.brandRed : TouchlyColors.ink,
+              color: secondsLeft <= 2 ? TouchlyColors.brandRed : Colors.white,
+              shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2.5))],
             ),
           ),
         ),
@@ -537,7 +553,7 @@ class _ReadingAloudBarState extends State<ReadingAloudBar> with SingleTickerProv
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-      decoration: touchlySticker(color: Colors.white, radius: 22, depth: 4),
+      decoration: touchlyGlass(radius: 22),
       child: Row(children: [
         SizedBox(
           width: 44,
@@ -570,7 +586,8 @@ class _ReadingAloudBarState extends State<ReadingAloudBar> with SingleTickerProv
               fontFamily: TouchlyFonts.card,
               fontWeight: FontWeight.w800,
               fontSize: 14.5,
-              color: TouchlyColors.ink,
+              color: Colors.white,
+              shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 1.5))],
             ),
           ),
         ),
@@ -641,7 +658,8 @@ class TimeUpSticker extends StatelessWidget {
   }
 }
 
-/// « Le savais-tu ? » : l'anecdote sur une carte blanche, source en bas.
+/// « Le savais-tu ? » : l'anecdote dans une boîte transparente, source en bas.
+/// Elle n'est plus lue par la voix : les joueurs la lisent tranquillement.
 class AnecdoteSticker extends StatefulWidget {
   final String anecdote;
   final String? source;
@@ -697,7 +715,7 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
           width: double.infinity,
           margin: const EdgeInsets.only(top: 4, bottom: 16),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          decoration: touchlySticker(color: Colors.white, radius: 22, depth: 5),
+          decoration: touchlyGlass(radius: 22),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               TweenAnimationBuilder<double>(
@@ -725,7 +743,8 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
                     fontFamily: TouchlyFonts.card,
                     fontWeight: FontWeight.w800,
                     fontSize: 19,
-                    color: TouchlyColors.ink,
+                    color: Colors.white,
+                    shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
                   ),
                 ),
               ),
@@ -734,7 +753,7 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
             Text(
               widget.anecdote,
               style: const TextStyle(
-                color: TouchlyColors.ink,
+                color: Colors.white,
                 fontSize: 15,
                 fontWeight: FontWeight.w500,
                 height: 1.42,
@@ -742,7 +761,7 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
             ),
             if (hasSource) ...[
               const SizedBox(height: 12),
-              Container(height: 2, color: TouchlyColors.ink.withOpacity(0.08)),
+              Container(height: 1.5, color: Colors.white.withOpacity(0.18)),
               const SizedBox(height: 10),
               GestureDetector(
                 onTap: hasLink ? _openSource : null,
@@ -750,7 +769,7 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
                   Icon(
                     hasLink ? Icons.link_rounded : Icons.info_outline_rounded,
                     size: 14,
-                    color: TouchlyColors.cardBlue,
+                    color: TouchlyColors.yellow,
                   ),
                   const SizedBox(width: 5),
                   Flexible(
@@ -758,11 +777,11 @@ class _AnecdoteStickerState extends State<AnecdoteSticker> with SingleTickerProv
                       'Source : ${widget.source}',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: TouchlyColors.cardBlue,
+                        color: TouchlyColors.yellow,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         decoration: hasLink ? TextDecoration.underline : TextDecoration.none,
-                        decorationColor: TouchlyColors.cardBlue,
+                        decorationColor: TouchlyColors.yellow,
                       ),
                     ),
                   ),

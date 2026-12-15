@@ -94,11 +94,12 @@ final List<GameMode> kGameModes = [
         icon: Icons.spa_rounded,
         title: 'Cartes Chance',
         kind: StepKind.chanceList,
-        paragraph: 'Ton joker contre les bombes — joue-la au bon moment :',
+        paragraph: 'Ton joker — une seule carte Chance devant toi à la fois, joue-la au bon moment :',
         chanceItems: const [
           ['🛡️', 'Désamorçage', 'Annule une bombe que tu viens de toucher'],
           ['⬅️', 'Redirection gauche', 'Détourne la bombe vers ton voisin de gauche'],
           ['➡️', 'Redirection droite', 'Détourne la bombe vers ton voisin de droite'],
+          ['🟣', 'Vol de point', 'Vole 1 point à l\'adversaire de ton choix, tout de suite ou plus tard'],
         ],
         specialAccent: TouchlyColors.correct,
       ),
@@ -122,7 +123,7 @@ final List<GameMode> kGameModes = [
     emoji: '🕵️',
     icon: Icons.gps_fixed_rounded,
     accent: TouchlyColors.cardBlue,
-    accentDeep: const Color(0xFF285A92),
+    accentDeep: const Color(0xFF2B73A6),
     simpleRules: const [
       '3 cartes réponses **A/B/C** au centre',
       'Mélangez les cartes **Chance** & **Bombe** et disposez-les au hasard, faces cachées',
@@ -156,7 +157,7 @@ final List<GameMode> kGameModes = [
     emoji: '🤝',
     icon: Icons.groups_2_rounded,
     accent: TouchlyColors.cardGreen,
-    accentDeep: const Color(0xFF3E8E2F),
+    accentDeep: TouchlyColors.cardGreenDeep,
     simpleRules: const [
       '3 cartes réponses **A/B/C** au centre',
       'Les deux équipiers se placent du même côté',
@@ -174,8 +175,8 @@ final List<GameMode> kGameModes = [
     tagline: 'Chaque manche gagnée = une gorgée à distribuer',
     emoji: '🍻',
     icon: Icons.local_bar_rounded,
-    accent: TouchlyColors.questionBlue,
-    accentDeep: const Color(0xFF2F69AA),
+    accent: TouchlyColors.cardViolet,
+    accentDeep: TouchlyColors.cardVioletDeep,
     simpleRules: const [
       'Se joue comme le **Mode Classique** (cartes A/B/C, Bombes, Chance)',
       'À chaque manche, le **gagnant distribue une gorgée** au joueur de son choix',

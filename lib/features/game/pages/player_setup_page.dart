@@ -14,9 +14,11 @@ import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/features/game/pages/game_over_page.dart';
 import 'package:touchly/features/game/pages/game_play_page.dart';
 import 'package:touchly/features/game/widgets/end_of_round_sheet.dart';
+import 'package:touchly/features/game/widgets/seating_plan.dart';
 import 'package:touchly/core/theme/touchly_fonts.dart';
 
-/// Saisie des joueurs, choix du mode Apéro, puis lancement de la partie.
+/// Saisie des joueurs, choix du mode Apéro, puis plan de table (récap des
+/// places autour de la table) et lancement de la partie.
 /// Si [catchUpRounds] > 0 (reprise de la démo), on saisit d'abord les
 /// résultats des manches déjà jouées.
 class PlayerSetupPage extends StatefulWidget {
@@ -53,6 +55,9 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
   late final List<TextEditingController> _controllers;
   late bool _aperoMode;
   bool _startingCatchUp = false;
+
+  /// Deuxième étape : le plan de table avant de lancer.
+  bool _showPlan = false;
 
   // ── Championnat (facultatif) ───────────────────────────────
   ChampionshipIdentity? _newChampionship;
@@ -97,6 +102,35 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
     });
   }
 
+  List<String> get _names => _controllers.map((c) => c.text.trim()).toList();
+
+  /// Range les noms dans l'ordre des places choisi sur le plan de table.
+  void _applySeating(List<int> order) {
+    final names = _names;
+    for (var seat = 0; seat < order.length && seat < _controllers.length; seat++) {
+      _controllers[seat].text = names[order[seat]];
+    }
+  }
+
+  void _openPlan() {
+    if (!_canStart) return;
+    HapticFeedback.mediumImpact();
+    FocusScope.of(context).unfocus();
+    setState(() => _showPlan = true);
+  }
+
+  String get _startLabel =>
+      widget.startLabel ??
+      (widget.catchUpRounds > 0
+          ? 'Rattraper les manches démo'
+          : _offerChampionship && _newChampionship != null
+              ? 'Lancer la manche 1'
+              : 'Lancer la partie');
+
+  IconData get _startIcon => widget.catchUpRounds > 0
+      ? Icons.replay_rounded
+      : (_offerChampionship && _newChampionship != null ? Icons.emoji_events_rounded : Icons.rocket_launch_rounded);
+
   bool get _canStart =>
       !_startingCatchUp &&
       !_creatingChampionship &&
@@ -106,7 +140,7 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
   Future<void> _start() async {
     if (!_canStart) return;
     HapticFeedback.mediumImpact();
-    final names = _controllers.map((c) => c.text.trim()).toList();
+    final names = _names;
 
     final next = widget.nextPageBuilder;
     if (next != null) {
@@ -259,8 +293,44 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
       body: TouchlyBackground(
         child: SafeArea(
           child: ResponsiveWidth(
-                maxWidth: TouchlyBreakpoints.reading,
-                child: Column(
+            maxWidth: TouchlyBreakpoints.reading,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(anim), child: child),
+              ),
+              child: _showPlan ? _planStep() : _namesStep(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Étape 2 : plan de table, puis lancement.
+  Widget _planStep() => SeatingPlanView(
+        key: const ValueKey('plan'),
+        names: _names,
+        badge: '${widget.theme.emoji} ${widget.theme.name}',
+        confirmLabel: _startLabel,
+        confirmIcon: _startIcon,
+        loading: _startingCatchUp || _creatingChampionship,
+        onBack: (order) => setState(() {
+          _applySeating(order);
+          _showPlan = false;
+        }),
+        onConfirm: (order) {
+          setState(() => _applySeating(order));
+          _start();
+        },
+      );
+
+  /// Étape 1 : saisie des joueurs.
+  Widget _namesStep() {
+    return Column(
+            key: const ValueKey('names'),
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
@@ -279,7 +349,7 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
                     Flexible(
                       child: StickerBadge(
                         label: '${widget.theme.emoji} ${widget.theme.name}',
-                        color: Colors.white,
+                        color: TouchlyColors.cardBlue,
                         fontSize: 11,
                         angle: 0.03,
                       ),
@@ -375,28 +445,14 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
                 child: StickerButton(
-                  label: widget.startLabel ??
-                      (widget.catchUpRounds > 0
-                          ? 'Rattraper les manches démo'
-                          : _offerChampionship && _newChampionship != null
-                              ? 'Lancer la manche 1'
-                              : 'Lancer la partie'),
-                  icon: widget.catchUpRounds > 0
-                      ? Icons.replay_rounded
-                      : (_offerChampionship && _newChampionship != null
-                          ? Icons.emoji_events_rounded
-                          : Icons.rocket_launch_rounded),
+                  label: 'Suivant : plan de table',
+                  icon: Icons.event_seat_rounded,
                   height: 58,
-                  loading: _startingCatchUp || _creatingChampionship,
-                  onTap: _canStart ? _start : null,
+                  onTap: _canStart ? _openPlan : null,
                 ),
               ),
             ],
-          ),
-              ),
-        ),
-      ),
-    );
+          );
   }
 }
 
@@ -408,15 +464,15 @@ class _SeatingHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-        decoration: touchlySticker(color: Colors.white, radius: 16, depth: 3),
+        decoration: touchlyGlass(radius: 16),
         child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('🔃', style: TextStyle(fontSize: 15)),
           SizedBox(width: 8),
           Expanded(
             child: Text(
               'Saisis les joueurs dans l\'ordre où ils sont assis, en tournant dans le sens des '
-              'aiguilles d\'une montre : l\'appli saura qui est à gauche et à droite de chacun.',
-              style: TextStyle(color: TouchlyColors.ink, fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w600),
+              'aiguilles d\'une montre. Tu pourras vérifier et changer les places sur le plan de table.',
+              style: TextStyle(color: TouchlyColors.white, fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w600),
             ),
           ),
         ]),
@@ -446,7 +502,7 @@ class _PlayerInputTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3.5),
+        decoration: touchlyGlass(radius: 18),
         child: Row(
           children: [
             Container(
@@ -464,16 +520,16 @@ class _PlayerInputTile extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 onChanged: (_) => onChanged(),
-                cursorColor: TouchlyColors.ink,
+                cursorColor: TouchlyColors.yellow,
                 style: const TextStyle(
                     fontFamily: TouchlyFonts.card,
-                    color: TouchlyColors.ink,
+                    color: TouchlyColors.white,
                     fontSize: 16.5,
                     fontWeight: FontWeight.w800),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   hintText: 'Nom du joueur ${index + 1}',
-                  hintStyle: TextStyle(color: TouchlyColors.ink.withOpacity(0.35), fontWeight: FontWeight.w600),
+                  hintStyle: TextStyle(color: TouchlyColors.textSub.withOpacity(0.6), fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -481,7 +537,7 @@ class _PlayerInputTile extends StatelessWidget {
               GestureDetector(
                 onTap: onRemove,
                 child: Icon(Icons.close_rounded,
-                    color: TouchlyColors.ink.withOpacity(0.5), size: 20),
+                    color: TouchlyColors.textSub.withOpacity(0.8), size: 20),
               ),
           ],
         ),

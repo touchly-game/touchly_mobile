@@ -24,7 +24,7 @@ class ChampionshipStyle {
     TouchlyColors.cardBlue,
     TouchlyColors.cardGreen,
     TouchlyColors.questionRed,
-    TouchlyColors.questionBlue,
+    TouchlyColors.cardViolet,
     TouchlyColors.brandYellowDeep,
     TouchlyColors.cardGreenDeep,
   ];
@@ -933,7 +933,7 @@ class ChampionshipHomeCard extends StatelessWidget {
           painter: const RaysPainter(
             base: TouchlyColors.brandYellow,
             light: Color(0xFFFDE46B),
-            dark: Color(0xFFF2C40F),
+            dark: TouchlyColors.brandYellowDeep,
             center: Offset(0.12, 0.1),
           ),
           child: Padding(
@@ -974,7 +974,7 @@ class ChampionshipHomeCard extends StatelessWidget {
                     onTap: onSeeAll,
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
-                      decoration: touchlySticker(color: Colors.white, radius: 16, borderWidth: 2, depth: 2),
+                      decoration: touchlyGlass(radius: 16, opacity: 0.26, borderWidth: 2, border: TouchlyColors.ink.withOpacity(0.55)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Text('Tous · $count',
                             style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 13)),
@@ -985,13 +985,13 @@ class ChampionshipHomeCard extends StatelessWidget {
               ]),
               const SizedBox(height: 12),
               if (c != null) ...[
-                // Le championnat en cours, en carte blanche
+                // Le championnat en cours, dans une boîte transparente
                 Pressable(
                   onTap: onOpen,
                   pressedScale: 0.98,
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                    decoration: touchlySticker(color: Colors.white, radius: 18, depth: 3),
+                    decoration: touchlyGlass(radius: 18, opacity: 0.26, borderWidth: 2, border: TouchlyColors.ink.withOpacity(0.55)),
                     child: Row(children: [
                       TeamPhoto(championship: c, size: 50),
                       const SizedBox(width: 10),
@@ -1007,7 +1007,7 @@ class ChampionshipHomeCard extends StatelessWidget {
                             _subtitle(c),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: TouchlyColors.ink.withOpacity(0.65), fontSize: 12.5, fontWeight: FontWeight.w700),
+                            style: TextStyle(color: TouchlyColors.ink.withOpacity(0.75), fontSize: 12.5, fontWeight: FontWeight.w700),
                           ),
                         ]),
                       ),
@@ -1037,7 +1037,7 @@ class ChampionshipHomeCard extends StatelessWidget {
                       child: Container(
                         width: 50,
                         height: 50,
-                        decoration: touchlySticker(color: Colors.white, radius: 16, depth: 4),
+                        decoration: touchlyGlass(radius: 16, opacity: 0.26, borderWidth: 2.5, border: TouchlyColors.ink.withOpacity(0.7)),
                         child: const Icon(Icons.add_rounded, color: TouchlyColors.ink, size: 28),
                       ),
                     ),

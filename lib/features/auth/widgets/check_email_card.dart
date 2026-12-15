@@ -190,15 +190,15 @@ class UnconfirmedEmailBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: touchlySticker(color: Colors.white, radius: 16, depth: 3),
+      decoration: touchlyGlass(radius: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.mark_email_unread_rounded, color: TouchlyColors.cardBlue, size: 22),
+          Icon(Icons.mark_email_unread_rounded, color: TouchlyColors.yellow, size: 22),
           SizedBox(width: 10),
           Expanded(
             child: Text(
               'Ton adresse n\'est pas encore confirmée. Clique sur le lien reçu par e-mail, puis reconnecte-toi.',
-              style: TextStyle(color: TouchlyColors.ink, fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600),
+              style: TextStyle(color: TouchlyColors.white, fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600),
             ),
           ),
         ]),

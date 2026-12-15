@@ -42,12 +42,12 @@ Future<void> showAccountSheet(
               Container(
                 width: 52,
                 height: 52,
-                decoration: touchlySticker(color: Colors.white, shape: BoxShape.circle, depth: 3),
+                decoration: touchlyGlass(shape: BoxShape.circle, opacity: 0.14, borderWidth: 2.2, border: Colors.white.withOpacity(0.7)),
                 child: Center(
                   child: initials.isNotEmpty
                       ? Text(initials,
-                          style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.ink, fontSize: 19))
-                      : const Icon(Icons.person_rounded, color: TouchlyColors.ink, size: 26),
+                          style: const TextStyle(fontFamily: TouchlyFonts.display, color: TouchlyColors.white, fontSize: 19))
+                      : const Icon(Icons.person_rounded, color: TouchlyColors.white, size: 26),
                 ),
               ),
               const SizedBox(width: 12),
