@@ -23,12 +23,18 @@ extension ChanceUseSide on ChanceUse {
       };
 }
 
-/// Vol de point : [thiefId] joue sa carte « Vol de point » pour prendre un
-/// point à [victimId].
+/// Vol de point : [thiefId] joue sa carte « Vol de point » contre
+/// [victimId]. Au « GO ! », il lance sa main : s'il réussit ([hit]), il
+/// prend un point à [victimId] ; s'il rate, il ne gagne rien. Dans les
+/// deux cas, la carte est défaussée.
 class PointSteal {
   final String thiefId;
   final String victimId;
-  const PointSteal(this.thiefId, this.victimId);
+
+  /// true = lancer réussi (le point est volé), false = raté.
+  final bool hit;
+
+  const PointSteal(this.thiefId, this.victimId, {required this.hit});
 }
 
 /// Une bombe attrapée pendant la manche, et la carte Chance éventuellement
@@ -124,9 +130,12 @@ class GameTable {
           if (p.id != thiefId && !p.isEliminated && p.points > 0) p,
       ];
 
-  /// Joue une carte « Vol de point » : [victimId] perd un point, [thiefId]
-  /// le gagne et défausse sa carte. Renvoie null si ce n'est pas permis
-  /// (pas de carte, joueur éliminé, adversaire sans point…).
+  /// Joue une carte « Vol de point » contre [PointSteal.victimId].
+  /// - lancer réussi : l'adversaire perd un point, le voleur le gagne ;
+  /// - lancer raté : personne ne gagne ni ne perd de point.
+  /// Dans les deux cas, le voleur défausse sa carte.
+  /// Renvoie null si ce n'est pas permis (pas de carte, joueur éliminé,
+  /// adversaire sans point…) : la carte est alors gardée.
   static List<GamePlayer>? applySteal(List<GamePlayer> players, PointSteal steal) {
     final t = players.indexWhere((p) => p.id == steal.thiefId);
     final v = players.indexWhere((p) => p.id == steal.victimId);
@@ -134,6 +143,10 @@ class GameTable {
     final thief = players[t], victim = players[v];
     if (thief.isEliminated || thief.steals <= 0 || victim.isEliminated || victim.points <= 0) return null;
     final next = [...players];
+    if (!steal.hit) {
+      next[t] = thief.copyWith(steals: thief.steals - 1);
+      return next;
+    }
     next[v] = victim.copyWith(points: victim.points - 1);
     next[t] = thief.copyWith(points: thief.points + 1, steals: thief.steals - 1);
     return next;
@@ -149,7 +162,8 @@ class GameTable {
   /// - une carte Chance ne peut être jouée que si le joueur en avait une
   ///   AVANT la manche (jamais à la première question) ;
   /// - une carte Vol de point peut être jouée tout de suite (après le
-  ///   point de la bonne réponse) ou gardée pour plus tard ;
+  ///   point de la bonne réponse) ou gardée pour plus tard ; une fois
+  ///   jouée, elle est défaussée, que le lancer soit réussi ou raté ;
   /// - une bombe transmise va au voisin réel (gauche ou droite) encore en
   ///   jeu, même s'il a déjà attrapé une carte ce tour-ci ;
   /// - élimination uniquement à la 3e bombe.
@@ -201,7 +215,8 @@ class GameTable {
     }
 
     // 3. Cartes Vol de point : attrapées, puis jouées tout de suite si le
-    //    maître du jeu a choisi un adversaire (sinon gardées pour plus tard).
+    //    maître du jeu a choisi un adversaire et saisi le résultat du
+    //    lancer (sinon gardées pour plus tard).
     for (final id in stealCatchers) {
       final i = idx(id);
       next[i] = next[i].copyWith(steals: 1);

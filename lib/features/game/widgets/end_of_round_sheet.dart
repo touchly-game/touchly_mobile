@@ -8,6 +8,7 @@ import 'package:touchly/features/game/models/game_player.dart';
 import 'package:touchly/features/game/models/game_table.dart';
 import 'package:touchly/core/theme/touchly_fonts.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/features/game/widgets/steal_throw_sheet.dart';
 
 /// Ouvre le popup bloquant de fin de manche.
 ///
@@ -25,10 +26,18 @@ import 'package:touchly/core/widgets/touchly_ui.dart';
 /// Un joueur qui en a déjà une est grisé dans ces deux catégories.
 /// Le Vol de point se joue tout de suite (choix de l'adversaire) ou se
 /// garde ; une carte gardée se joue aussi ici à la fin d'une manche.
+/// Jouer la carte lance « 3, 2, 1, GO ! » : le voleur lance sa main et on
+/// indique s'il a réussi (point volé) ou raté (carte perdue).
+///
+/// [announce] : voix de l'appli pour le « GO ! ». [liveThrow] = false pour
+/// une saisie après coup (rattrapage démo) : pas de décompte, on demande
+/// directement si le lancer a réussi.
 Future<RoundOutcome?> showEndOfRoundSheet(
     BuildContext context, {
       required GameSessionController controller,
       String? roundLabel,
+      ValueChanged<String>? announce,
+      bool liveThrow = true,
     }) {
   return showModalBottomSheet<RoundOutcome>(
     context: context,
@@ -36,7 +45,12 @@ Future<RoundOutcome?> showEndOfRoundSheet(
     enableDrag: false,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _EndOfRoundSheet(controller: controller, roundLabel: roundLabel),
+    builder: (_) => _EndOfRoundSheet(
+      controller: controller,
+      roundLabel: roundLabel,
+      announce: announce,
+      liveThrow: liveThrow,
+    ),
   );
 }
 
@@ -47,7 +61,14 @@ enum _CardCategory { correct, bomb, chance, steal }
 class _EndOfRoundSheet extends StatefulWidget {
   final GameSessionController controller;
   final String? roundLabel;
-  const _EndOfRoundSheet({required this.controller, this.roundLabel});
+  final ValueChanged<String>? announce;
+  final bool liveThrow;
+  const _EndOfRoundSheet({
+    required this.controller,
+    this.roundLabel,
+    this.announce,
+    this.liveThrow = true,
+  });
 
   @override
   State<_EndOfRoundSheet> createState() => _EndOfRoundSheetState();
@@ -65,8 +86,9 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
   /// Joueurs qui ont attrapé une carte Vol de point cette manche.
   final Set<String> _stealIds = {};
 
-  /// Vol de point joué : voleur → adversaire volé (absent = carte gardée).
-  final Map<String, String> _stealVictims = {};
+  /// Vol de point joué : voleur → lancer (adversaire + réussi / raté).
+  /// Absent = carte gardée pour plus tard.
+  final Map<String, PointSteal> _steals = {};
 
   GameSessionController get _c => widget.controller;
 
@@ -105,9 +127,9 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
   int _pointsAfterCorrect(GamePlayer p) => p.points + (p.id == _correctPlayerId ? 1 : 0);
 
   /// Points encore « volables » chez [victim] si [thiefId] le choisit
-  /// (les autres vols déjà choisis sur lui sont déduits).
+  /// (les autres vols RÉUSSIS sur lui sont déduits).
   int _stealablePoints(GamePlayer victim, String thiefId) {
-    final others = _stealVictims.entries.where((e) => e.key != thiefId && e.value == victim.id).length;
+    final others = _steals.values.where((s) => s.thiefId != thiefId && s.victimId == victim.id && s.hit).length;
     return _pointsAfterCorrect(victim) - others;
   }
 
@@ -132,10 +154,10 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
     // Vol de point : le voleur doit toujours avoir sa carte, et l'adversaire
     // choisi doit encore avoir un point à perdre.
     final thiefIds = {for (final t in _thieves) t.id};
-    for (final thief in [..._stealVictims.keys]) {
-      final victim = _c.playerById(_stealVictims[thief]);
+    for (final thief in [..._steals.keys]) {
+      final victim = _c.playerById(_steals[thief]!.victimId);
       if (!thiefIds.contains(thief) || victim == null || _stealablePoints(victim, thief) <= 0) {
-        _stealVictims.remove(thief);
+        _steals.remove(thief);
       }
     }
   }
@@ -192,13 +214,22 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
         }
       });
 
-  void _setStealVictim(String thiefId, String? victimId) => _update(() {
-        if (victimId == null) {
-          _stealVictims.remove(thiefId);
-        } else {
-          _stealVictims[thiefId] = victimId;
-        }
-      });
+  /// Joue le Vol de point de [thief] contre [victim] : « 3, 2, 1, GO ! »,
+  /// lancer, puis réussi ou raté. Annulé = carte gardée.
+  Future<void> _playSteal(GamePlayer thief, GamePlayer victim) async {
+    final hit = await showStealThrowSheet(
+      context,
+      thief: thief,
+      victim: victim,
+      announce: widget.announce,
+      countdown: widget.liveThrow,
+    );
+    if (hit == null || !mounted) return;
+    _update(() => _steals[thief.id] = PointSteal(thief.id, victim.id, hit: hit));
+  }
+
+  /// Efface le lancer saisi (erreur de saisie) : la carte redevient jouable.
+  void _clearSteal(String thiefId) => _update(() => _steals.remove(thiefId));
 
   void _setChanceUse(String holderId, ChanceUse? use) => _update(() {
         if (use == null) {
@@ -213,7 +244,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
         bombs: [for (final id in _bombIds) BombCatch(id, chance: _chanceUses[id])],
         chanceCatcherIds: _chanceIds.toList(),
         stealCatcherIds: _stealIds.toList(),
-        steals: [for (final e in _stealVictims.entries) PointSteal(e.key, e.value)],
+        steals: _steals.values.toList(),
       );
 
   /// Joueurs qui seront éliminés à la validation (3e bombe).
@@ -245,16 +276,21 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
             if (e.value != cat) e.key,
           ...holders,
         };
-    Widget stealRow(GamePlayer thief) => _StealResolutionRow(
-          thief: thief,
-          caughtNow: _stealIds.contains(thief.id),
-          victimId: _stealVictims[thief.id],
-          targets: [
-            for (final p in _stealTargetsFor(thief.id))
-              (player: p, points: _pointsAfterCorrect(p), available: _stealablePoints(p, thief.id) > 0),
-          ],
-          onChanged: (victimId) => _setStealVictim(thief.id, victimId),
-        );
+    Widget stealRow(GamePlayer thief) {
+      final steal = _steals[thief.id];
+      return _StealResolutionRow(
+        thief: thief,
+        caughtNow: _stealIds.contains(thief.id),
+        steal: steal,
+        victim: steal == null ? null : _c.playerById(steal.victimId),
+        targets: [
+          for (final p in _stealTargetsFor(thief.id))
+            (player: p, points: _pointsAfterCorrect(p), available: _stealablePoints(p, thief.id) > 0),
+        ],
+        onPlay: (victim) => _playSteal(thief, victim),
+        onClear: () => _clearSteal(thief.id),
+      );
+    }
 
     return DraggableScrollableSheet(
       initialChildSize: 0.88,
@@ -362,7 +398,7 @@ class _EndOfRoundSheetState extends State<_EndOfRoundSheet> {
                   const _SectionLabel(emoji: '🟣', label: 'Qui a chopé un Vol de point ?'),
                   const SizedBox(height: 4),
                   Text(
-                    'Il vole un point à un adversaire tout de suite, ou garde la carte pour plus tard.',
+                    'Il tente de voler un point tout de suite (au GO !, il lance sa main), ou garde la carte pour plus tard.',
                     style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.8), fontSize: 11.5),
                   ),
                   const SizedBox(height: 10),
@@ -660,26 +696,35 @@ class _BombResolutionRow extends StatelessWidget {
   }
 }
 
-/// Vol de point : choix de l'adversaire volé (avec ses points), ou carte
-/// gardée pour plus tard. Si personne n'a de point, la carte est gardée.
+/// Vol de point : choix de l'adversaire (avec ses points) qui lance le
+/// « GO ! », ou carte gardée pour plus tard. Une fois le lancer fait, la
+/// ligne affiche le résultat (réussi / raté), modifiable en cas d'erreur.
+/// Si personne n'a de point, la carte est gardée.
 class _StealResolutionRow extends StatelessWidget {
   final GamePlayer thief;
   final bool caughtNow;
-  final String? victimId;
+
+  /// Lancer déjà saisi (null = pas encore joué).
+  final PointSteal? steal;
+  final GamePlayer? victim;
   final List<({GamePlayer player, int points, bool available})> targets;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<GamePlayer> onPlay;
+  final VoidCallback onClear;
 
   const _StealResolutionRow({
     required this.thief,
     required this.caughtNow,
-    required this.victimId,
+    required this.steal,
+    required this.victim,
     required this.targets,
-    required this.onChanged,
+    required this.onPlay,
+    required this.onClear,
   });
 
   @override
   Widget build(BuildContext context) {
     const violet = TouchlyColors.cardViolet;
+    final played = steal;
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(12),
@@ -695,36 +740,76 @@ class _StealResolutionRow extends StatelessWidget {
           style: const TextStyle(color: TouchlyColors.white, fontSize: 13, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
-        if (targets.isEmpty)
+        if (played != null)
+          _StealResult(thief: thief, victim: victim, hit: played.hit, onClear: onClear)
+        else if (targets.isEmpty)
           Text(
             'Personne n\'a encore de point : ${thief.name} garde la carte pour plus tard.',
             style: TextStyle(color: TouchlyColors.textSub.withOpacity(0.85), fontSize: 11.5),
           )
         else ...[
           const Text(
-            'À qui voler un point ?',
+            'À qui voler un point ? Au GO !, il lance sa main.',
             style: TextStyle(color: TouchlyColors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             _ResPill(
               label: 'La garder pour plus tard',
-              selected: victimId == null,
-              onTap: () => onChanged(null),
+              selected: true,
+              onTap: () {},
             ),
             for (final t in targets)
               Opacity(
-                opacity: t.available || victimId == t.player.id ? 1 : 0.4,
+                opacity: t.available ? 1 : 0.4,
                 child: _ResPill(
                   label: '${t.player.name} · ⭐ ${t.points} pt${t.points > 1 ? 's' : ''}',
-                  selected: victimId == t.player.id,
-                  onTap: t.available ? () => onChanged(t.player.id) : () {},
+                  selected: false,
+                  onTap: t.available ? () => onPlay(t.player) : () {},
                 ),
               ),
           ]),
         ],
       ]),
     );
+  }
+}
+
+/// Résultat d'un Vol de point déjà lancé.
+class _StealResult extends StatelessWidget {
+  final GamePlayer thief;
+  final GamePlayer? victim;
+  final bool hit;
+  final VoidCallback onClear;
+
+  const _StealResult({required this.thief, required this.victim, required this.hit, required this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    final victimName = victim?.name ?? '?';
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: hit ? TouchlyColors.cardGreen : TouchlyColors.brandRed,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+        child: Icon(hit ? Icons.check_rounded : Icons.close_rounded, color: Colors.white, size: 18),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          hit
+              ? 'Réussi : +1 point pour ${thief.name}, −1 pour $victimName.'
+              : 'Raté contre $victimName : pas de point, la carte est perdue.',
+          style: const TextStyle(color: TouchlyColors.white, fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w700),
+        ),
+      ),
+      const SizedBox(width: 8),
+      _ResPill(label: 'Modifier', selected: false, onTap: onClear),
+    ]);
   }
 }
 

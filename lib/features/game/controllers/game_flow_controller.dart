@@ -285,6 +285,23 @@ class GameFlowController extends ChangeNotifier {
     _reveal(id, afterStop: true);
   }
 
+  /// La question peut être relue tant que la réponse n'est pas révélée
+  /// (par exemple quand un joueur a lancé sa main avant le GO).
+  bool get canReplayQuestion =>
+      _current != null &&
+      (_state == GameFlowState.readingQuestion ||
+          _state == GameFlowState.countdown ||
+          _state == GameFlowState.answering ||
+          _state == GameFlowState.timeUp);
+
+  // ── Relit la question depuis le début : la question, les réponses une
+  //    par une, puis « 3, 2, 1, Go ! » et un nouveau temps de réponse ──
+  void replayQuestion() {
+    final q = _current;
+    if (q == null || !canReplayQuestion) return;
+    unawaited(startQuestionFlow(q));
+  }
+
   // ── Passe la lecture : toutes les réponses s'affichent et on enchaîne
   //    sur « 3, 2, 1, Go ! » (ou, pendant le décompte, directement sur le
   //    temps de réponse) ──

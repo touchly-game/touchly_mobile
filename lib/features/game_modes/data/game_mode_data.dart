@@ -99,7 +99,7 @@ final List<GameMode> kGameModes = [
           ['🛡️', 'Désamorçage', 'Annule une bombe que tu viens de toucher'],
           ['⬅️', 'Redirection gauche', 'Détourne la bombe vers ton voisin de gauche'],
           ['➡️', 'Redirection droite', 'Détourne la bombe vers ton voisin de droite'],
-          ['🟣', 'Vol de point', 'Vole 1 point à l\'adversaire de ton choix, tout de suite ou plus tard'],
+          ['🟣', 'Vol de point', 'Choisis un adversaire, tout de suite ou plus tard, et lance ta main au GO ! Réussi : tu lui voles 1 point. Raté : la carte est perdue'],
         ],
         specialAccent: TouchlyColors.correct,
       ),

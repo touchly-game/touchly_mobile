@@ -212,7 +212,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
     HapticFeedback.lightImpact();
 
     try {
-      final outcome = await showEndOfRoundSheet(context, controller: widget.session);
+      final outcome = await showEndOfRoundSheet(context, controller: widget.session, announce: _flow.announce);
       if (!mounted || outcome == null) return;
 
       widget.session.applyRoundResult(outcome);
@@ -286,6 +286,13 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
   void _skipIntro() {
     HapticFeedback.selectionClick();
     _flow.skipToAnswering();
+  }
+
+  /// Un joueur a lancé avant le GO : une fois exclu, on relit la question
+  /// pour les autres (lecture, réponses, puis « 3, 2, 1, Go ! »).
+  void _replayQuestion() {
+    HapticFeedback.mediumImpact();
+    _flow.replayQuestion();
   }
 
   @override
@@ -390,7 +397,10 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
 
                               if (showRoundEvents) ...[
                                 const SizedBox(height: 14),
-                                RoundEventsZone(controller: widget.session),
+                                RoundEventsZone(
+                                  controller: widget.session,
+                                  onReplayQuestion: _flow.canReplayQuestion ? _replayQuestion : null,
+                                ),
                               ],
 
                               if (state == GameFlowState.revealing) ...[
@@ -427,7 +437,7 @@ class _GamePlayPageState extends State<GamePlayPage> with TickerProviderStateMix
               Positioned(
                 bottom: 24,
                 right: 20,
-                child: SafeArea(child: ScoreFloatingHandle(controller: widget.session)),
+                child: SafeArea(child: ScoreFloatingHandle(controller: widget.session, announce: _flow.announce)),
               ),
             ],
           ),

@@ -505,12 +505,13 @@ class _GameHomePageState extends State<GameHomePage> {
                           // Pas de bloc Boutique ici : la boutique est déjà dans
                           // l'en-tête, à côté de « Mes thèmes » et sur les autres pages.
 
-                          // 5. Modes de jeu
+                          // 5. Modes de jeu (violet : la 4e couleur Touchly
+                          //    est aussi présente sur l'accueil)
                           reveal(ExploreCard(
                             title: 'Modes de jeu',
                             subtitle: 'Dont le mode Apéro 🍻',
                             icon: Icons.casino_rounded,
-                            color: TouchlyColors.yellow,
+                            color: TouchlyColors.cardViolet,
                             onTap: _openGameModes,
                           )),
                           const SizedBox(height: 16),

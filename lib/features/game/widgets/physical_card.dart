@@ -628,32 +628,41 @@ class GameStepChip extends StatelessWidget {
   }
 }
 
-/// Bandeau « Temps écoulé ».
+/// « Temps écoulé » : juste le texte, sans cadre, pour ne pas charger
+/// l'écran en rouge (le badge du haut est déjà rouge).
 class TimeUpSticker extends StatelessWidget {
   const TimeUpSticker({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: touchlySticker(color: TouchlyColors.brandRed, radius: 20, depth: 4),
-      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text('⏰', style: TextStyle(fontSize: 20)),
-        SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            'Temps écoulé ! Voici la réponse…',
-            style: TextStyle(
-              fontFamily: TouchlyFonts.card,
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-              color: Colors.white,
-            shadows: const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.85, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Opacity(
+        opacity: ((t - 0.85) / 0.15).clamp(0.0, 1.0),
+        child: Transform.scale(scale: t, child: child),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('⏰', style: TextStyle(fontSize: 22)),
+          SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'Temps écoulé ! Voici la réponse…',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: TouchlyFonts.card,
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                color: Colors.white,
+                shadows: [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))],
+              ),
             ),
           ),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
 }

@@ -626,6 +626,11 @@ class ExploreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = TouchlyColors.onColor(color);
+    // Texte blanc sur couleur vive : petite ombre encre, comme les autres blocs.
+    final inkShadow = fg == Colors.white || fg == TouchlyColors.white
+        ? const [Shadow(color: TouchlyColors.ink, offset: Offset(0, 2))]
+        : null;
     return Pressable(
       onTap: onTap,
       child: Container(
@@ -671,9 +676,10 @@ class ExploreCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: TouchlyFonts.card,
-                          color: TouchlyColors.onColor(color),
+                          color: fg,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
+                          shadows: inkShadow,
                         )),
                   ),
                   Icon(Icons.arrow_forward_rounded, color: TouchlyColors.onColor(color), size: 18),

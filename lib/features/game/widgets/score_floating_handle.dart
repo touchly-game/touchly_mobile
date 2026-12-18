@@ -6,20 +6,25 @@ import 'package:touchly/core/theme/touchly_colors.dart';
 import 'package:touchly/features/game/controllers/game_session_controller.dart';
 import 'package:touchly/core/theme/touchly_fonts.dart';
 import 'package:touchly/core/widgets/touchly_ui.dart';
+import 'package:touchly/features/game/widgets/steal_throw_sheet.dart';
 
 /// Badge flottant à placer dans un Stack (ex: en bas à droite de
 /// l'écran de jeu). Toujours visible, toujours cliquable, ouvre la
 /// fiche de score complète en bottom sheet.
 class ScoreFloatingHandle extends StatelessWidget {
   final GameSessionController controller;
-  const ScoreFloatingHandle({super.key, required this.controller});
+
+  /// Voix de l'appli, pour le « 3, 2, 1, GO ! » d'un Vol de point.
+  final ValueChanged<String>? announce;
+
+  const ScoreFloatingHandle({super.key, required this.controller, this.announce});
 
   void _open(BuildContext context) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _ScoreSheet(controller: controller),
+      builder: (_) => _ScoreSheet(controller: controller, announce: announce),
     );
   }
 
@@ -61,9 +66,11 @@ class ScoreFloatingHandle extends StatelessWidget {
 
 class _ScoreSheet extends StatelessWidget {
   final GameSessionController controller;
-  const _ScoreSheet({required this.controller});
+  final ValueChanged<String>? announce;
+  const _ScoreSheet({required this.controller, this.announce});
 
-  /// Vol de point gardé : le joueur choisit l'adversaire à voler.
+  /// Vol de point gardé : le joueur choisit l'adversaire, l'appli donne le
+  /// GO, il lance sa main, puis on indique s'il a réussi ou raté.
   Future<void> _steal(BuildContext context, GamePlayer thief) async {
     HapticFeedback.selectionClick();
     final victim = await showModalBottomSheet<GamePlayer>(
@@ -72,10 +79,13 @@ class _ScoreSheet extends StatelessWidget {
       builder: (_) => _StealPicker(thief: thief, targets: controller.stealTargets(thief.id)),
     );
     if (victim == null || !context.mounted) return;
-    if (controller.stealPoint(thief.id, victim.id)) {
-      HapticFeedback.mediumImpact();
-      showTouchlySnack(context, '🟣 ${thief.name} vole un point à ${victim.name} !');
-    }
+    final hit = await showStealThrowSheet(context, thief: thief, victim: victim, announce: announce);
+    if (hit == null || !context.mounted) return; // annulé : la carte est gardée
+    if (!controller.stealPoint(thief.id, victim.id, hit: hit)) return;
+    showTouchlySnack(
+      context,
+      hit ? '🟣 ${thief.name} vole un point à ${victim.name} !' : '🟣 Raté ! ${thief.name} perd sa carte Vol de point.',
+    );
   }
 
   @override

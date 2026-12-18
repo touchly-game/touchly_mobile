@@ -104,9 +104,11 @@ class GameSessionController extends ChangeNotifier {
   List<GamePlayer> stealTargets(String thiefId) => GameTable.stealTargets(_players, thiefId);
 
   /// Joue une carte « Vol de point » gardée d'une manche précédente (depuis
-  /// la fiche de score, à tout moment). Renvoie false si ce n'est pas permis.
-  bool stealPoint(String thiefId, String victimId) {
-    final next = GameTable.applySteal(_players, PointSteal(thiefId, victimId));
+  /// la fiche de score, à tout moment), une fois le lancer fait : [hit] =
+  /// réussi (le point est volé) ou raté (seule la carte est perdue).
+  /// Renvoie false si ce n'est pas permis.
+  bool stealPoint(String thiefId, String victimId, {required bool hit}) {
+    final next = GameTable.applySteal(_players, PointSteal(thiefId, victimId, hit: hit));
     if (next == null) return false;
     _players
       ..clear()

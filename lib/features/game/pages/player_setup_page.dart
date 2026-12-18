@@ -171,6 +171,7 @@ class _PlayerSetupPageState extends State<PlayerSetupPage> {
         context,
         controller: session,
         roundLabel: 'Manche $i/${widget.catchUpRounds} (rattrapage démo)',
+        liveThrow: false,
       );
       if (!mounted) return;
       if (outcome == null) {

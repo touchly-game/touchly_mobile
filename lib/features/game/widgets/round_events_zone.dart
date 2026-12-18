@@ -22,10 +22,16 @@ import 'package:touchly/core/widgets/touchly_ui.dart';
 //  La sélection d'un joueur N'AVANCE PAS la question :
 //  elle marque simplement le joueur comme exclu pour la manche
 //  en cours via controller.excludeForCurrentRound().
+//  Une fois un joueur exclu, le bouton « Relire la question »
+//  ([onReplayQuestion]) relance la lecture pour les autres joueurs.
 // ═════════════════════════════════════════════════════════════
 class RoundEventsZone extends StatefulWidget {
   final GameSessionController controller;
-  const RoundEventsZone({super.key, required this.controller});
+
+  /// Relit la question (null = bouton masqué, ex. réponse déjà révélée).
+  final VoidCallback? onReplayQuestion;
+
+  const RoundEventsZone({super.key, required this.controller, this.onReplayQuestion});
 
   @override
   State<RoundEventsZone> createState() => _RoundEventsZoneState();
@@ -66,6 +72,7 @@ class _RoundEventsZoneState extends State<RoundEventsZone> {
         players: excluded,
         onAddMore: _openEarlyTouchSheet,
         onReinstate: _reinstate,
+        onReplay: widget.onReplayQuestion,
       ),
     );
   }
@@ -134,12 +141,14 @@ class _ExcludedBanner extends StatelessWidget {
   final List<GamePlayer> players;
   final VoidCallback onAddMore;
   final ValueChanged<String> onReinstate;
+  final VoidCallback? onReplay;
 
   const _ExcludedBanner({
     super.key,
     required this.players,
     required this.onAddMore,
     required this.onReinstate,
+    this.onReplay,
   });
 
   @override
@@ -218,12 +227,25 @@ class _ExcludedBanner extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'La manche continue avec les autres joueurs — même question.',
+            onReplay != null
+                ? 'La manche continue avec les autres joueurs — même question. Relis-la pour repartir sur un nouveau GO.'
+                : 'La manche continue avec les autres joueurs — même question.',
             style: TextStyle(
-                color: TouchlyColors.ink.withOpacity(0.6),
+                color: TouchlyColors.textSub.withOpacity(0.85),
                 fontSize: 11.5,
                 fontStyle: FontStyle.italic),
           ),
+          if (onReplay != null) ...[
+            const SizedBox(height: 12),
+            StickerButton(
+              label: 'Relire la question',
+              icon: Icons.replay_rounded,
+              color: TouchlyColors.cardBlue,
+              textColor: Colors.white,
+              height: 48,
+              onTap: onReplay,
+            ),
+          ],
         ],
       ),
     );
