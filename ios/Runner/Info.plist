@@ -85,5 +85,7 @@
 		<string>Touchly utilise l'appareil photo pour la photo d'équipe de ton championnat.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Touchly accède à tes photos pour choisir la photo d'équipe de ton championnat.</string>
+        <key>ITSAppUsesNonExemptEncryption</key>
+        <false/>
 	</dict>
 </plist>

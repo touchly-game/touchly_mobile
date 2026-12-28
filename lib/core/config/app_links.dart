@@ -46,7 +46,7 @@ class AppLinks {
   /// Informations sur l'app → « Identifiant Apple » (une suite de chiffres).
   /// Tant qu'il est vide, « Noter l'application » ouvre la fenêtre de note
   /// du système sur iPhone / iPad.
-  static const appStoreId = '';
+  static const appStoreId = '6849283418';
 
   /// Texte envoyé par « Partager l'application ».
   static const shareText =
